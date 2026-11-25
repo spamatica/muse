@@ -886,6 +886,245 @@ QJsonObject partTicksProp(const QString& description)
   return ticks;
 }
 
+//---------------------------------------------------------
+//   Midi functions and events
+//---------------------------------------------------------
+
+// The midi parts of args["track"]: those at args["part_start_ticks"], or all its parts if that is left out.
+//  'range' is 0 (all events) or 2 (between the locators), from args["range"]. Empty with error set otherwise.
+std::set<const Part*> midiFunctionParts(const QJsonObject& args, int& range, QString& error)
+{
+  std::set<const Part*> parts;
+  const QString r = args.value("range").toString("all");
+  if(r != "all" && r != "locators")
+  {
+    error = QObject::tr("range must be all or locators.");
+    return parts;
+  }
+  range = r == "all" ? 0 : 2;
+  if(range == 2 && MusEGlobal::song->lpos() >= MusEGlobal::song->rpos())
+  {
+    error = QObject::tr("Set the left and right locators around the range first (set_locators).");
+    return parts;
+  }
+  const QString name = args.value("track").toString();
+  Track* tr = MusEGlobal::song->findTrack(name);
+  if(!tr || !tr->isMidiTrack())
+  {
+    error = QObject::tr("There is no midi or drum track named \"%1\".").arg(name);
+    return parts;
+  }
+  if(!args.contains("part_start_ticks"))
+  {
+    for(ciPart ip = tr->cparts()->begin(); ip != tr->cparts()->end(); ++ip)
+      parts.insert(ip->second);
+    if(parts.empty())
+      error = QObject::tr("The track has no parts.");
+    return parts;
+  }
+  return partsFromArgs(args, 1, error);
+}
+
+QJsonObject midiFunctionProps()
+{
+  QJsonObject p;
+  p["track"] = prop("string", QObject::tr("Midi or drum track."));
+  p["part_start_ticks"] = partTicksProp(QObject::tr("Start ticks of its parts, from list_parts. All its parts if left out."));
+  QJsonObject range = prop("string", QObject::tr("all (the default): all notes of the parts. locators: only the notes "
+                                                 "that start between the left and right locators."));
+  range["enum"] = QJsonArray{"all", "locators"};
+  p["range"] = range;
+  return p;
+}
+
+// What kind of event a controller number is, as the names used by the event tools.
+QString ctrlKind(int num)
+{
+  if(num == CTRL_PITCH)
+    return "pitchbend";
+  if(num == CTRL_PROGRAM)
+    return "program";
+  if(num == CTRL_AFTERTOUCH)
+    return "aftertouch";
+  if((num & ~0xff) == (CTRL_POLYAFTER & ~0xff))
+    return "poly_aftertouch";
+  if(num >= 0 && num < 128)
+    return "controller";
+  return "other_controller";
+}
+
+QString bytesToHex(const unsigned char* d, int len)
+{
+  QStringList l;
+  for(int i = 0; i < len; ++i)
+    l << QString("%1").arg(d[i], 2, 16, QChar('0'));
+  return l.join(' ');
+}
+
+QJsonObject midiEventJson(const Event& e)
+{
+  QJsonObject o;
+  o["tick"] = double(e.tick());
+  if(e.type() == Controller)
+  {
+    const int num = e.dataA(), val = e.dataB();
+    const QString kind = ctrlKind(num);
+    o["kind"] = kind;
+    if(kind == "program")
+    {
+      o["program"] = val & 0xff;
+      if(((val >> 16) & 0xff) != 0xff)
+        o["bank_high"] = (val >> 16) & 0xff;
+      if(((val >> 8) & 0xff) != 0xff)
+        o["bank_low"] = (val >> 8) & 0xff;
+    }
+    else
+    {
+      if(kind == "controller" || kind == "other_controller")
+        o["controller"] = num;
+      if(kind == "poly_aftertouch")
+        o["pitch"] = num & 0x7f;
+      o["value"] = val;
+    }
+  }
+  else if(e.type() == Sysex)
+  {
+    o["kind"] = "sysex";
+    o["data"] = bytesToHex(e.data(), e.dataLen());
+  }
+  else if(e.type() == Meta)
+  {
+    o["kind"] = "meta";
+    o["meta_type"] = e.dataA();
+    o["data"] = bytesToHex(e.data(), e.dataLen());
+    if(e.dataA() >= 1 && e.dataA() <= 15)
+      o["text"] = QString::fromLatin1((const char*)e.data(), e.dataLen());
+  }
+  return o;
+}
+
+// The bytes of a hex text ("43 10 4c"); F0 and F7 are left out, as in the sysex dialog. False if it is not hex.
+bool hexToBytes(const QString& text, QByteArray& out)
+{
+  out.clear();
+  for(const QString& w : text.split(QRegExp("[\\s,]+"), QString::SkipEmptyParts))
+  {
+    bool ok = false;
+    const int v = w.toInt(&ok, 16);
+    if(!ok || v < 0 || v > 255)
+      return false;
+    if(v == ME_SYSEX || v == ME_SYSEX_END)
+      continue;
+    out.append(char(v));
+  }
+  return true;
+}
+
+// The event described by o (kind, tick and the values), or a null event with error set.
+Event midiEventFromJson(const QJsonObject& o, QString& error)
+{
+  const QString kind = o.value("kind").toString();
+  const double tick = o.value("tick").toDouble(-1.0);
+  if(tick < 0.0)
+  {
+    error = QObject::tr("Every event needs a tick (from the start of the part).");
+    return Event();
+  }
+  auto intIn = [&](const char* key, int min, int max, int& v) {
+    if(!o.value(key).isDouble() || o.value(key).toInt() < min || o.value(key).toInt() > max)
+    {
+      error = QObject::tr("%1 must be %2 to %3 for a %4 event.").arg(key).arg(min).arg(max).arg(kind);
+      return false;
+    }
+    v = o.value(key).toInt();
+    return true;
+  };
+  if(kind == "controller" || kind == "pitchbend" || kind == "program" || kind == "aftertouch" || kind == "poly_aftertouch")
+  {
+    int num = 0, val = 0;
+    if(kind == "controller")
+    {
+      if(!intIn("controller", 0, 127, num) || !intIn("value", 0, 127, val))
+        return Event();
+    }
+    else if(kind == "pitchbend")
+    {
+      num = CTRL_PITCH;
+      if(!intIn("value", -8192, 8191, val))
+        return Event();
+    }
+    else if(kind == "aftertouch")
+    {
+      num = CTRL_AFTERTOUCH;
+      if(!intIn("value", 0, 127, val))
+        return Event();
+    }
+    else if(kind == "poly_aftertouch")
+    {
+      int pitch = 0;
+      if(!intIn("pitch", 0, 127, pitch) || !intIn("value", 0, 127, val))
+        return Event();
+      num = (CTRL_POLYAFTER & ~0xff) | pitch;
+    }
+    else
+    {
+      int pr = 0, hb = 0xff, lb = 0xff;
+      if(!intIn("program", 0, 127, pr) || (o.contains("bank_high") && !intIn("bank_high", 0, 127, hb)) ||
+         (o.contains("bank_low") && !intIn("bank_low", 0, 127, lb)))
+        return Event();
+      num = CTRL_PROGRAM;
+      val = (hb << 16) | (lb << 8) | pr;
+    }
+    Event e(Controller);
+    e.setTick(unsigned(tick));
+    e.setA(num);
+    e.setB(val);
+    return e;
+  }
+  if(kind == "sysex" || kind == "meta")
+  {
+    QByteArray bytes;
+    int mt = 0;
+    if(kind == "meta" && !intIn("meta_type", 0, 127, mt))
+      return Event();
+    if(kind == "meta" && o.contains("text"))
+      bytes = o.value("text").toString().toLatin1();
+    else if(!hexToBytes(o.value("data").toString(), bytes) || (kind == "sysex" && bytes.isEmpty()))
+    {
+      error = QObject::tr("data must be hex bytes, for example \"43 10 4c 00\"%1.")
+                .arg(kind == "meta" ? QObject::tr(", or give text") : QString());
+      return Event();
+    }
+    if(bytes.size() > 2048)
+    {
+      error = QObject::tr("At most 2048 bytes, as in the GUI.");
+      return Event();
+    }
+    Event e(kind == "sysex" ? Sysex : Meta);
+    e.setTick(unsigned(tick));
+    if(kind == "meta")
+      e.setA(mt);
+    e.setData((const unsigned char*)bytes.constData(), bytes.size());
+    return e;
+  }
+  error = QObject::tr("kind must be controller, pitchbend, program, aftertouch, poly_aftertouch, sysex or meta.");
+  return Event();
+}
+
+// Whether the event is of the kind (and controller, if given) that 'filter' asks for.
+bool midiEventMatches(const Event& e, const QString& kind, int controller)
+{
+  if(e.type() == Note || e.type() == Wave)
+    return false;
+  if(kind.isEmpty())
+    return true;
+  if(e.type() == Sysex)
+    return kind == "sysex";
+  if(e.type() == Meta)
+    return kind == "meta" && (controller < 0 || e.dataA() == controller);
+  return ctrlKind(e.dataA()) == kind && (controller < 0 || kind != "controller" || e.dataA() == controller);
+}
+
 // Makes the song long enough for a part that ends at the tick, as the arranger does.
 void extendSongTo(unsigned endTick)
 {
@@ -3753,6 +3992,402 @@ void registerMcpTools(McpServer& server)
       QJsonObject o;
       o["window"] = name;
       o["visible"] = MusEGlobal::muse->viewWindowVisible(it->second);
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+
+  //---------------------------------------------------------
+  //   Midi functions: quantize_notes, transpose_notes, change_note_velocity, crescendo, change_note_length,
+  //   set_note_length, legato, delete_overlaps, move_notes
+  //---------------------------------------------------------
+  {
+    struct Fn
+    {
+      const char* name;
+      QString description;
+      std::vector<std::pair<QString, QJsonObject> > props;
+      QStringList required;
+      std::function<bool(const std::set<const Part*>&, int, const QJsonObject&, QString&)> run;
+    };
+    auto num = [](const char* type, const QString& d) { return prop(type, d); };
+    // Reads an integer argument in a range, with a default if it is not required.
+    auto arg = [](const QJsonObject& a, const char* key, int min, int max, int def, int& v, QString& error) {
+      if(!a.contains(key))
+      {
+        if(def == INT_MIN)
+        {
+          error = QObject::tr("%1 is needed.").arg(key);
+          return false;
+        }
+        v = def;
+        return true;
+      }
+      v = a.value(key).toInt(INT_MIN);
+      if(!a.value(key).isDouble() || v < min || v > max)
+      {
+        error = QObject::tr("%1 must be %2 to %3.").arg(key).arg(min).arg(max);
+        return false;
+      }
+      return true;
+    };
+    const std::vector<Fn> fns = {
+      { "quantize_notes",
+        QObject::tr("Quantizes the notes, like Quantize: moves each note toward the nearest raster position, with "
+                    "strength, swing and a threshold as in the dialog."),
+        { { "raster_ticks", num("integer", QObject::tr("The grid in ticks, for example 96 for 16ths when "
+                                                       "ticksPerQuarterNote is 384."))},
+          { "strength", num("integer", QObject::tr("Percent of the way to the grid, 0-100. 100 if left out."))},
+          { "swing", num("integer", QObject::tr("Swing in percent, -99 to 99. 0 if left out."))},
+          { "threshold_ticks", num("integer", QObject::tr("Notes closer than this to the grid are left. 0 if left out."))},
+          { "quantize_length", num("boolean", QObject::tr("Quantize the note lengths too. false if left out."))} },
+        { "raster_ticks" },
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int raster, strength, swing, threshold;
+          if(!arg(a, "raster_ticks", 1, 100000, INT_MIN, raster, e) || !arg(a, "strength", 0, 100, 100, strength, e) ||
+             !arg(a, "swing", -99, 99, 0, swing, e) || !arg(a, "threshold_ticks", 0, 10000, 0, threshold, e))
+            return false;
+          quantize_notes(parts, range, raster, a.value("quantize_length").toBool(), strength, swing, threshold);
+          return true; } },
+      { "transpose_notes",
+        QObject::tr("Transposes the notes by semitones, like Transpose."),
+        { { "semitones", num("integer", QObject::tr("-127 to 127."))} }, { "semitones" },
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int st;
+          if(!arg(a, "semitones", -127, 127, INT_MIN, st, e))
+            return false;
+          transpose_notes(parts, range, st);
+          return true; } },
+      { "change_note_velocity",
+        QObject::tr("Changes the velocity of the notes, like Change Velocity: new = old * rate / 100 + offset, "
+                    "limited to 1-127."),
+        { { "rate_percent", num("integer", QObject::tr("0-200. 100 if left out."))},
+          { "offset", num("integer", QObject::tr("-127 to 127. 0 if left out."))} }, {},
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int rate, off;
+          if(!arg(a, "rate_percent", 0, 200, 100, rate, e) || !arg(a, "offset", -127, 127, 0, off, e))
+            return false;
+          modify_velocity(parts, range, rate, off);
+          return true; } },
+      { "crescendo",
+        QObject::tr("Makes a crescendo or decrescendo between the left and right locators, like Crescendo/Decrescendo: "
+                    "the velocity goes from start to end percent of the note's own velocity (or, with absolute, to "
+                    "those values). Set the locators first."),
+        { { "start_percent", num("integer", QObject::tr("At the left locator, 0-12700 (percent, or the velocity "
+                                                        "itself with absolute)."))},
+          { "end_percent", num("integer", QObject::tr("At the right locator, the same."))},
+          { "absolute", num("boolean", QObject::tr("true: the values are velocities, not percentages."))} },
+        { "start_percent", "end_percent" },
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int st, en;
+          if(!arg(a, "start_percent", 0, 12700, INT_MIN, st, e) || !arg(a, "end_percent", 0, 12700, INT_MIN, en, e))
+            return false;
+          if(MusEGlobal::song->lpos() >= MusEGlobal::song->rpos())
+          {
+            e = QObject::tr("Set the left and right locators around the crescendo first (set_locators).");
+            return false;
+          }
+          crescendo(parts, range, st, en, a.value("absolute").toBool());
+          return true; } },
+      { "change_note_length",
+        QObject::tr("Changes the length of the notes, like Gate Time: new = old * rate / 100 + offset ticks."),
+        { { "rate_percent", num("integer", QObject::tr("0-1000. 100 if left out."))},
+          { "offset_ticks", num("integer", QObject::tr("-999 to 999. 0 if left out."))} }, {},
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int rate, off;
+          if(!arg(a, "rate_percent", 0, 1000, 100, rate, e) || !arg(a, "offset_ticks", -999, 999, 0, off, e))
+            return false;
+          modify_notelen(parts, range, rate, off);
+          return true; } },
+      { "set_note_length",
+        QObject::tr("Gives all the notes one length, like Set Fixed Length."),
+        { { "length_ticks", num("integer", QObject::tr("1-10000."))} }, { "length_ticks" },
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int len;
+          if(!arg(a, "length_ticks", 1, 10000, INT_MIN, len, e))
+            return false;
+          set_notelen(parts, range, len);
+          return true; } },
+      { "legato",
+        QObject::tr("Makes the notes legato, like Legato: each note lasts until the next one starts."),
+        { { "min_length_ticks", num("integer", QObject::tr("The shortest note length, 0-10000. 0 if left out (then 1)."))},
+          { "dont_shorten", num("boolean", QObject::tr("true: notes are only made longer, never shorter."))} }, {},
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int min;
+          if(!arg(a, "min_length_ticks", 0, 10000, 0, min, e))
+            return false;
+          legato(parts, range, min < 1 ? 1 : min, a.value("dont_shorten").toBool());
+          return true; } },
+      { "delete_overlaps",
+        QObject::tr("Shortens or deletes notes that overlap a following note of the same pitch, like Delete Overlaps."),
+        {}, {},
+        [](const std::set<const Part*>& parts, int range, const QJsonObject&, QString&) {
+          delete_overlaps(parts, range);
+          return true; } },
+      { "move_notes",
+        QObject::tr("Moves the notes in time by a number of ticks, like Move Notes (within their parts)."),
+        { { "ticks", num("integer", QObject::tr("Positive: later, negative: earlier."))} }, { "ticks" },
+        [arg](const std::set<const Part*>& parts, int range, const QJsonObject& a, QString& e) {
+          int t;
+          if(!arg(a, "ticks", -9999999, 9999999, INT_MIN, t, e))
+            return false;
+          move_notes(parts, range, t);
+          return true; } } };
+    for(const Fn& f : fns)
+    {
+      QJsonObject props = midiFunctionProps();
+      for(const auto& p : f.props)
+        props[p.first] = p.second;
+      McpTool t = controlTool(f.name,
+        f.description + QObject::tr(" On the given parts of a midi or drum track (all of them if left out), all their "
+                                    "notes or those between the locators. Undoable."),
+        schema(props, QStringList{"track"} + f.required), McpTierEdit);
+      const auto run = f.run;
+      t.handler = [run](const QJsonObject& args, McpDone done) {
+        QString error;
+        int range = 0;
+        const std::set<const Part*> parts = midiFunctionParts(args, range, error);
+        if(parts.empty())
+        {
+          done(QJsonObject(), error);
+          return;
+        }
+        if(!run(parts, range, args, error))
+        {
+          done(QJsonObject(), error);
+          return;
+        }
+        QJsonArray out;
+        for(const Part* p : parts)
+          out.push_back(QJsonObject{{"startTick", double(p->tick())}, {"eventCount", double(p->events().size())}});
+        QJsonObject o;
+        o["track"] = args.value("track").toString();
+        o["parts"] = out;
+        done(o, QString());
+      };
+      server.addTool(t);
+    }
+  }
+
+  //---------------------------------------------------------
+  //   get_midi_events / add_midi_events / delete_midi_events / convert_midi_track
+  //---------------------------------------------------------
+  QJsonObject kindProp = prop("string", QObject::tr("controller (a CC, 0-127), pitchbend, program, aftertouch "
+                                                    "(channel pressure), poly_aftertouch, sysex or meta."));
+  kindProp["enum"] = QJsonArray{"controller", "pitchbend", "program", "aftertouch", "poly_aftertouch", "sysex", "meta"};
+  {
+    McpTool t;
+    t.name = "get_midi_events";
+    t.description = QObject::tr("The events of a midi part other than notes (see get_midi_notes): controllers, pitch "
+                                "bend, program changes, aftertouch, sysex and meta events, in time order, with ticks "
+                                "from the start of the part. Filter by kind (and controller number or meta type) and "
+                                "tick range.");
+    t.inputSchema = schema({{"track", prop("string", QObject::tr("Midi or drum track."))},
+                            {"part_start_tick", prop("integer", QObject::tr("Start tick of the part, from list_parts."))},
+                            {"kind", kindProp},
+                            {"controller", prop("integer", QObject::tr("With kind controller: only this controller "
+                                                                         "number. With kind meta: only this meta type."))},
+                            {"from_tick", prop("integer", QObject::tr("Only events at or after this tick."))},
+                            {"to_tick", prop("integer", QObject::tr("Only events before this tick."))},
+                            {"limit", prop("integer", QObject::tr("At most this many events, 500 if left out."))}},
+                           {"track", "part_start_tick"});
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      QString error;
+      Part* part = midiPartFromArgs(args, error);
+      if(!part)
+      {
+        done(QJsonObject(), error);
+        return;
+      }
+      const QString kind = args.value("kind").toString();
+      const int ctl = args.value("controller").toInt(-1);
+      const double from = args.value("from_tick").toDouble(0.0), to = args.value("to_tick").toDouble(1e12);
+      const int limit = qMax(1, args.value("limit").toInt(500));
+      QJsonArray arr;
+      int total = 0;
+      for(ciEvent i = part->events().begin(); i != part->events().end(); ++i)
+      {
+        const Event& e = i->second;
+        if(!midiEventMatches(e, kind, ctl) || double(e.tick()) < from || double(e.tick()) >= to)
+          continue;
+        if(++total <= limit)
+          arr.push_back(midiEventJson(e));
+      }
+      QJsonObject o;
+      o["events"] = arr;
+      o["total"] = total;
+      o["truncated"] = total > limit;
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    QJsonObject item;
+    item["type"] = "object";
+    item["description"] = QObject::tr("An event: tick and kind, and for controller: controller and value; pitchbend: "
+                                      "value -8192 to 8191; program: program (and bank_high, bank_low); aftertouch: "
+                                      "value; poly_aftertouch: pitch and value; sysex: data (hex bytes, without F0/F7); "
+                                      "meta: meta_type and text or data.");
+    QJsonObject events;
+    events["type"] = "array";
+    events["items"] = item;
+    McpTool t = controlTool("add_midi_events",
+      QObject::tr("Adds events other than notes to a midi part: controllers (CC), pitch bend, program changes, "
+                  "aftertouch, sysex and meta events, at ticks from the start of the part. All are one undo step. "
+                  "Nothing is added if one of them is wrong."),
+      schema({{"track", prop("string", QObject::tr("Midi or drum track."))},
+              {"part_start_tick", prop("integer", QObject::tr("Start tick of the part, from list_parts."))},
+              {"events", events}}, {"track", "part_start_tick", "events"}),
+      McpTierEdit);
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      QString error;
+      Part* part = midiPartFromArgs(args, error);
+      if(!part)
+      {
+        done(QJsonObject(), error);
+        return;
+      }
+      Undo group;
+      const QJsonArray arr = args.value("events").toArray();
+      for(int i = 0; i < arr.size(); ++i)
+      {
+        const Event e = midiEventFromJson(arr[i].toObject(), error);
+        if(e.empty())
+        {
+          done(QJsonObject(), QObject::tr("Event %1: %2").arg(i + 1).arg(error));
+          return;
+        }
+        group.push_back(UndoOp(UndoOp::AddEvent, e, part, true, true));
+      }
+      if(group.empty())
+      {
+        done(QJsonObject(), QObject::tr("Give the events."));
+        return;
+      }
+      MusEGlobal::song->applyOperationGroup(group);
+      QJsonObject o;
+      o["added"] = int(group.size());
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    QJsonObject item;
+    item["type"] = "object";
+    item["description"] = QObject::tr("An event to delete: tick and kind, and controller (for controller) or "
+                                      "meta_type (for meta) to tell it from others at the same tick.");
+    QJsonObject events;
+    events["type"] = "array";
+    events["items"] = item;
+    McpTool t = controlTool("delete_midi_events",
+      QObject::tr("Deletes events other than notes from a midi part (notes: delete_midi_notes). Either list them (tick "
+                  "and kind, see get_midi_events), or give a tick range (from_tick, to_tick) with an optional kind and "
+                  "controller. All are one undo step; nothing is deleted if a listed one is not there."),
+      schema({{"track", prop("string", QObject::tr("Midi or drum track."))},
+              {"part_start_tick", prop("integer", QObject::tr("Start tick of the part, from list_parts."))},
+              {"events", events},
+              {"from_tick", prop("integer", QObject::tr("Delete the events from this tick..."))},
+              {"to_tick", prop("integer", QObject::tr("...to before this tick."))},
+              {"kind", kindProp},
+              {"controller", prop("integer", QObject::tr("With a range and kind controller: only this controller."))}},
+             {"track", "part_start_tick"}),
+      McpTierEdit);
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      QString error;
+      Part* part = midiPartFromArgs(args, error);
+      if(!part)
+      {
+        done(QJsonObject(), error);
+        return;
+      }
+      Undo group;
+      std::set<EventID_t> used;
+      if(args.contains("events"))
+      {
+        const QJsonArray arr = args.value("events").toArray();
+        for(int i = 0; i < arr.size(); ++i)
+        {
+          const QJsonObject o = arr[i].toObject();
+          const QString kind = o.value("kind").toString();
+          const int ctl = kind == "meta" ? o.value("meta_type").toInt(-1) : o.value("controller").toInt(-1);
+          const unsigned tick = unsigned(qMax(0.0, o.value("tick").toDouble(-1.0)));
+          bool found = false;
+          auto range = part->events().equal_range(tick);
+          for(ciEvent ie = range.first; ie != range.second; ++ie)
+            if(midiEventMatches(ie->second, kind, ctl) && !kind.isEmpty() && !used.count(ie->second.id()))
+            {
+              used.insert(ie->second.id());
+              group.push_back(UndoOp(UndoOp::DeleteEvent, ie->second, part, true, true));
+              found = true;
+              break;
+            }
+          if(!found)
+          {
+            done(QJsonObject(), QObject::tr("Event %1: there is no %2 event at tick %3.").arg(i + 1).arg(kind).arg(tick));
+            return;
+          }
+        }
+      }
+      else if(args.value("from_tick").isDouble() && args.value("to_tick").isDouble())
+      {
+        const QString kind = args.value("kind").toString();
+        const int ctl = args.value("controller").toInt(-1);
+        const double from = args.value("from_tick").toDouble(), to = args.value("to_tick").toDouble();
+        for(ciEvent ie = part->events().begin(); ie != part->events().end(); ++ie)
+          if(midiEventMatches(ie->second, kind, ctl) && double(ie->second.tick()) >= from && double(ie->second.tick()) < to)
+            group.push_back(UndoOp(UndoOp::DeleteEvent, ie->second, part, true, true));
+        if(group.empty())
+        {
+          done(QJsonObject(), QObject::tr("There are no such events in that range."));
+          return;
+        }
+      }
+      else
+      {
+        done(QJsonObject(), QObject::tr("Give events, or from_tick and to_tick."));
+        return;
+      }
+      MusEGlobal::song->applyOperationGroup(group);
+      QJsonObject o;
+      o["deleted"] = int(group.size());
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    QJsonObject to = prop("string", QObject::tr("drum or midi."));
+    to["enum"] = QJsonArray{"drum", "midi"};
+    McpTool t = controlTool("convert_midi_track",
+      QObject::tr("Converts a midi track to a drum track or back, like Convert MIDI to Drum Track and Convert Drum to "
+                  "MIDI Track in the track list. The parts and notes stay. Not undoable, like in the GUI."),
+      schema({{"track", prop("string", QObject::tr("Midi or drum track."))}, {"to", to}}, {"track", "to"}),
+      McpTierEdit);
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      QString error;
+      Track* tr = trackFromArgs(args, false, error);
+      if(!tr || !tr->isMidiTrack())
+      {
+        done(QJsonObject(), tr ? QObject::tr("\"%1\" is not a midi or drum track.").arg(tr->name()) : error);
+        return;
+      }
+      const QString to = args.value("to").toString();
+      if(to != "drum" && to != "midi")
+      {
+        done(QJsonObject(), QObject::tr("to must be drum or midi."));
+        return;
+      }
+      const Track::TrackType type = to == "drum" ? Track::DRUM : Track::MIDI;
+      if(tr->type() != type)
+      {
+        // As the track list does.
+        MusEGlobal::audio->msgIdle(true);
+        tr->setType(type);
+        MusEGlobal::audio->msgIdle(false);
+        MusEGlobal::song->update(SC_TRACK_MODIFIED);
+      }
+      QJsonObject o;
+      o["track"] = tr->name();
+      o["type"] = trackTypeName(tr->type());
       done(o, QString());
     };
     server.addTool(t);

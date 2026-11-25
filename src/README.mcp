@@ -29,13 +29,14 @@ Code:
   AGENTS.md                           short description for coding agents
 
 
-The tools (103)
+The tools (116)
 --------------
 
 Read (always on):
   get_song_info, get_transport, list_tracks, get_track, list_parts, get_levels, measure_levels,
   list_audio_ports, list_markers, list_plugins, list_synths, list_plugin_presets, get_midi_notes,
-  get_audio_part, get_tempo_map, get_drum_map, list_midi_ports, list_patches, get_export_status
+  get_audio_part, get_tempo_map, get_drum_map, list_midi_ports, list_patches, get_export_status,
+  get_midi_events
 
 Control (reversible, not undoable, applied like the mixer strips do):
   transport (play can take a stop position, stop_at_bar/_beat/_tick/_seconds, at which the audio
@@ -69,6 +70,10 @@ Edit (undoable unless the GUI's own action is not):
   set_wave_part_volume (volume and fades), shrink_parts, expand_parts, purge_hidden_events,
   global_split, duplicate_track, move_tracks (up/down/top/bottom, or onto a track as in drag and
   drop), unfreeze_track (not undoable, like in the GUI),
+  midi functions on given parts (all notes or between the locators): quantize_notes, transpose_notes,
+  change_note_velocity, crescendo, change_note_length, set_note_length, legato, delete_overlaps,
+  move_notes; add_midi_events, delete_midi_events (controllers, pitch bend, program, aftertouch,
+  sysex, meta), convert_midi_track (midi <-> drum, not undoable, like in the GUI),
   add_midi_notes, modify_midi_notes, delete_midi_notes, add_plugin, save_plugin_preset,
   load_plugin_preset, move_plugin (also to another track), add_route, remove_route (not undoable, like in the GUI), set_tempo,
   set_time_signature, set_tempo_map_enabled (not undoable), set_midi_track_output (not undoable),
@@ -183,16 +188,6 @@ Partly:      readable, or some of it possible
                                                                ModifyAudioCtrlVal(List)
  4  Clear automation, take snapshot        Missing  edit       MusE::clearAutomation(),
                                                                takeAutomationSnapshot()
-    MIDI
-16  Quantize                               Missing  edit       functions.cpp quantize_notes()
-17  Transpose                              Missing  edit       functions.cpp transpose_notes()
-18  Velocity, crescendo                    Missing  edit       modify_velocity(), crescendo()
-19  Note length, legato, delete overlaps   Missing  edit       set_notelen(), legato(),
-                                                               delete_overlaps()
-20  Controllers (CC), pitch bend,          Missing  read/edit  Song::addEventOperation() with
-    program change events in parts                             controller events
-21  Sysex and meta events (list editor)    Missing  edit       liste/ insert code
-23  Convert midi <-> drum track            Missing  edit       track list "Convert ..." actions
     SYNTHS
 36  Synth parameters                       Missing  control    synth's SynthIF controls (set_plugin_param
                                                                only reaches effect slots)
@@ -224,9 +219,8 @@ appearance, help).
 
 Suggested order (my view, by what an assistant working in a song needs most):
   1. Automation points (1, 2, 4)
-  2. Midi functions and controllers (16-21)
-  3. File import/export (42-44)
-  4. Tempo, signature and key map (38-39)
+  2. File import/export (42-44)
+  3. Tempo, signature and key map (38-39)
 
 
 Done since the review
@@ -254,8 +248,17 @@ Done since the review
                                            edit       global_split (at a tick); all for all tracks or
                                                       a list (structure.cpp takes a track set now)
     MIDI
+16  Quantize                               edit       quantize_notes
+17  Transpose                              edit       transpose_notes
+18  Velocity, crescendo                    edit       change_note_velocity, crescendo
+19  Note length, legato, delete overlaps   edit       change_note_length, set_note_length, legato,
+                                                      delete_overlaps (and move_notes)
+20  Controllers (CC), pitch bend,          read/edit  get_midi_events, add_midi_events,
+    program change events in parts                    delete_midi_events
+21  Sysex and meta events (list editor)    read/edit  the same tools
 22  Midi track settings: transpose,        control    set_midi_track_properties; the strip's
     velocity, delay, length, compression              controllers: set_midi_controller
+23  Convert midi <-> drum track            edit       convert_midi_track
     MIXER / AUDIO TRACKS
 24  Aux send levels                        control    set_aux_send
 25  Gain, prefader                         control    set_track_gain, set_track_prefader

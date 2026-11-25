@@ -119,7 +119,8 @@ status, body = rpc("tools/list")
 tools = {t["name"]: t for t in body["result"]["tools"]}
 READ_TOOLS = {"get_song_info", "get_transport", "list_tracks", "get_track", "list_parts", "get_levels", "measure_levels",
               "list_audio_ports", "list_markers", "list_plugins", "list_synths", "list_plugin_presets", "get_midi_notes",
-              "get_audio_part", "get_tempo_map", "get_drum_map", "list_midi_ports", "list_patches", "get_export_status"}
+              "get_audio_part", "get_tempo_map", "get_drum_map", "list_midi_ports", "list_patches", "get_export_status",
+              "get_midi_events"}
 CONTROL_TOOLS = {"set_patch", "transport", "set_position", "set_loop", "set_click", "set_locators", "set_track_mute", "set_track_solo",
                  "set_track_volume", "set_track_pan", "set_plugin_param", "set_plugin_on", "cancel_export",
                  "set_part_mute", "set_part_color", "select_parts", "select_tracks", "set_folder_folded",
@@ -133,7 +134,9 @@ EDIT_TOOLS = {"add_track", "rename_track", "add_midi_part", "add_midi_notes", "m
               "set_tempo_map_enabled", "set_midi_track_output", "add_marker", "modify_marker", "delete_marker",
               "resize_part", "rename_part", "split_part", "glue_parts", "copy_part", "declone_part", "set_wave_part_volume",
               "move_plugin", "shrink_parts", "expand_parts", "purge_hidden_events", "global_split",
-              "duplicate_track", "move_tracks", "unfreeze_track"}
+              "duplicate_track", "move_tracks", "unfreeze_track", "quantize_notes", "transpose_notes",
+              "change_note_velocity", "crescendo", "change_note_length", "set_note_length", "legato",
+              "delete_overlaps", "move_notes", "add_midi_events", "delete_midi_events", "convert_midi_track"}
 DANGEROUS_TOOLS = {"delete_track", "delete_part", "remove_plugin", "save_song", "save_song_as", "export_mixdown", "export_stems",
                    "save_mixer_config", "load_mixer_config",
                    "global_cut", "global_insert", "freeze_track"}
@@ -596,6 +599,111 @@ if has_edit:
             check(fails("global_split", {"tracks": ["no such track"]}), "global_split with a wrong track is refused")
             check(fails("set_wave_part_volume", {"track": midi["name"], "part_start_tick": C, "volume_db": -3}),
                   "set_wave_part_volume of a midi part is refused")
+
+    # Midi functions and events, on a part of their own.
+    if midi:
+        mp = ok("add_midi_part", {"track": midi["name"], "start_bar": 41, "length_ticks": 3840, "name": "mcpfn"})
+        if mp:
+            M = mp["startTick"]
+            P = {"track": midi["name"], "part_start_ticks": [M]}
+            NP = {"track": midi["name"], "part_start_tick": M}
+            ok("add_midi_notes", dict(NP, notes=[{"tick": 10, "pitch": 60, "length_ticks": 100, "velocity": 100},
+                                                 {"tick": 250, "pitch": 62, "length_ticks": 100, "velocity": 80},
+                                                 {"tick": 470, "pitch": 64, "length_ticks": 300, "velocity": 60},
+                                                 {"tick": 730, "pitch": 64, "length_ticks": 200, "velocity": 90}]))
+
+            def nts():
+                return sorted((n["tick"], n["pitch"], n["length_ticks"], n["velocity"])
+                              for n in result("get_midi_notes", NP)[0]["notes"])
+
+            n0 = nts()
+            r = ok("transpose_notes", P | {"semitones": 2})
+            check(r is not None and [n[1] for n in nts()] == [n[1] + 2 for n in n0], "transpose_notes")
+            ok("undo")
+            check(nts() == n0, "undo of transpose_notes")
+            ok("change_note_velocity", P | {"rate_percent": 50})
+            check([n[3] for n in nts()] == [max(1, n[3] * 50 // 100) for n in n0], "change_note_velocity")
+            ok("undo")
+            ok("set_note_length", P | {"length_ticks": 120})
+            check(all(n[2] == 120 for n in nts()), "set_note_length")
+            ok("undo")
+            ok("change_note_length", P | {"rate_percent": 200})
+            check([n[2] for n in nts()] == [n[2] * 2 for n in n0], "change_note_length")
+            ok("undo")
+            ok("move_notes", P | {"ticks": 10})
+            check([n[0] for n in nts()] == [n[0] + 10 for n in n0], "move_notes")
+            ok("undo")
+            check(nts() == n0, "the notes are back after the undos")
+            r = ok("quantize_notes", P | {"raster_ticks": 240})
+            check(r is not None and [n[0] for n in nts()] == [0, 240, 480, 720], "quantize_notes to 240")
+            ok("delete_overlaps", P)
+            q = nts()
+            check(all(not (a[1] == b[1] and a[0] + a[2] > b[0]) for a, b in zip(q, q[1:])), "delete_overlaps")
+            ok("legato", P)
+            q = nts()
+            check(all(a[0] + a[2] == b[0] for a, b in zip(q, q[1:]) if b[0] > a[0]), "legato: each note lasts to the next")
+            check(fails("quantize_notes", P), "quantize_notes needs a raster")
+            check(fails("transpose_notes", P | {"semitones": 200}), "transpose_notes out of range is refused")
+            check(fails("transpose_notes", P | {"semitones": 1, "range": "somewhere"}), "a wrong range is refused")
+            check(fails("transpose_notes", {"track": audio[0]["name"] if audio else "x", "semitones": 1}),
+                  "transpose_notes of an audio track is refused")
+            if has_control:
+                tpl = result("get_transport")[0]
+                ok("set_locators", {"left": {"tick": M}, "right": {"tick": M + 480}})
+                before = nts()
+                ok("transpose_notes", P | {"semitones": 1, "range": "locators"})
+                after = nts()
+                check([a[1] - b[1] for a, b in zip(after, before)] == [1 if b[0] < 480 else 0 for b in before],
+                      "range locators: only the notes between the locators")
+                ok("undo")
+                r = ok("crescendo", P | {"start_percent": 50, "end_percent": 150, "range": "locators"})
+                check(r is not None and nts() != before, "crescendo")
+                ok("undo")
+                ok("set_locators", {"left": {"tick": tpl["leftLocator"]["tick"]}, "right": {"tick": tpl["rightLocator"]["tick"]}})
+
+            evs = [{"tick": 0, "kind": "controller", "controller": 7, "value": 100},
+                   {"tick": 10, "kind": "pitchbend", "value": -4000},
+                   {"tick": 20, "kind": "program", "program": 5, "bank_high": 1},
+                   {"tick": 30, "kind": "aftertouch", "value": 50},
+                   {"tick": 40, "kind": "poly_aftertouch", "pitch": 60, "value": 40},
+                   {"tick": 50, "kind": "sysex", "data": "f0 43 10 4c f7"},
+                   {"tick": 60, "kind": "meta", "meta_type": 1, "text": "hello"}]
+            r = ok("add_midi_events", NP | {"events": evs})
+            check(r is not None and r["added"] == 7, "add_midi_events, all kinds")
+            r = ok("get_midi_events", NP)
+            e = {x["kind"]: x for x in r["events"]} if r else {}
+            check(r is not None and r["total"] == 7, "get_midi_events has them (and no notes)")
+            check(e.get("controller", {}).get("value") == 100 and e.get("pitchbend", {}).get("value") == -4000 and
+                  e.get("program", {}).get("program") == 5 and e.get("program", {}).get("bank_high") == 1 and
+                  "bank_low" not in e.get("program", {}) and e.get("poly_aftertouch", {}).get("pitch") == 60,
+                  "the controller events read back")
+            check(e.get("sysex", {}).get("data") == "43 10 4c" and e.get("meta", {}).get("text") == "hello",
+                  "the sysex (without F0/F7) and meta events read back")
+            r = ok("get_midi_events", NP | {"kind": "controller", "controller": 7})
+            check(r is not None and r["total"] == 1, "get_midi_events filter")
+            check(fails("add_midi_events", NP | {"events": [{"tick": 0, "kind": "controller", "controller": 7, "value": 200}]}),
+                  "a controller value out of range is refused")
+            check(fails("add_midi_events", NP | {"events": [{"tick": 0, "kind": "sysex", "data": "zz"}]}),
+                  "sysex data that is not hex is refused")
+            check(fails("add_midi_events", NP | {"events": [evs[0], {"tick": 5, "kind": "noise"}]}),
+                  "nothing is added if one event is wrong")
+            check(result("get_midi_events", NP)[0]["total"] == 7, "(nothing was added)")
+            r = ok("delete_midi_events", NP | {"events": [{"tick": 0, "kind": "controller", "controller": 7}]})
+            check(r is not None and r["deleted"] == 1, "delete_midi_events by tick and kind")
+            r = ok("delete_midi_events", NP | {"from_tick": 0, "to_tick": 1000, "kind": "sysex"})
+            check(r is not None and r["deleted"] == 1, "delete_midi_events by range and kind")
+            check(fails("delete_midi_events", NP | {"events": [{"tick": 0, "kind": "controller", "controller": 7}]}),
+                  "deleting it again is refused")
+            ok("undo")
+            check(result("get_midi_events", NP)[0]["total"] == 6, "undo brings the deleted event back")
+            check(len(nts()) == 4, "the notes are not touched by the event tools")
+
+            r = ok("convert_midi_track", {"track": midi["name"], "to": "drum"})
+            check(r is not None and r["type"] == "drum" and track_info(midi["name"])["type"] == "drum", "convert_midi_track to drum")
+            r = ok("convert_midi_track", {"track": midi["name"], "to": "midi"})
+            check(r is not None and r["type"] == "midi", "convert_midi_track back to midi")
+            check(fails("convert_midi_track", {"track": midi["name"], "to": "audio"}), "convert_midi_track to audio is refused")
+            ok("delete_part", {"track": midi["name"], "part_start_tick": M}) if has_danger else None
 
     # Wave part volume and fades, on a copy of a wave part on a scratch wave track.
     wsrc = [p for p in (result("list_parts")[0] or {"parts": []})["parts"] if p.get("type") == "wave"]
