@@ -27,6 +27,7 @@
 #include <QJsonDocument>
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -303,6 +304,7 @@ QJsonObject trackJson(const Track* t, bool detail)
     o["color"] = t->color().name();
   if(t->isFolderTrack())
     o["folded"] = static_cast<const FolderTrack*>(t)->folded();
+  o["visible"] = t->isVisible();
   o["partCount"] = t->isFolderTrack() ? 0 : int(t->cparts()->size());
   if(detail && !t->isFolderTrack())
     o["automationType"] = automationTypeName(t->automationType());
@@ -1089,7 +1091,8 @@ void registerMcpTools(McpServer& server)
     t.name = "get_transport";
     t.description = QObject::tr("The transport: whether it is playing or recording, the position of the cursor and the "
                                 "left and right locators (as ticks, frames, seconds and bar/beat), loop and punch, and the "
-                                "tempo and time signature at the cursor.");
+                                "tempo and time signature at the cursor. The cursor is the GUI's, updated a few times a "
+                                "second while playing; engineFrame is the audio engine's exact play position.");
     t.inputSchema = schema();
     t.handler = [](const QJsonObject&, McpDone done) {
       Song* s = MusEGlobal::song;
@@ -1101,6 +1104,7 @@ void registerMcpTools(McpServer& server)
       o["punchIn"] = s->punchin();
       o["punchOut"] = s->punchout();
       o["cursor"] = positionJson(s->cpos());
+      o["engineFrame"] = double(MusEGlobal::audio->pos().frame());
       o["leftLocator"] = positionJson(s->lpos());
       o["rightLocator"] = positionJson(s->rpos());
       o["tempoBpmAtCursor"] = round2(tempoBpm(s->cpos()));
@@ -1846,8 +1850,16 @@ void registerMcpTools(McpServer& server)
   {
     McpTool t = controlTool("transport",
       QObject::tr("Starts or stops the transport. Does nothing while MusE follows external sync. "
-                  "The state changes in the next audio cycle, check get_transport to see it."),
-      schema({{"action", prop("string", QObject::tr("\"play\" or \"stop\"."))}}, {"action"}));
+                  "The state changes in the next audio cycle, check get_transport to see it. "
+                  "With play, a stop position can be given (stop_at_bar with stop_at_beat, stop_at_tick or "
+                  "stop_at_seconds): the audio engine then stops the transport there, within one audio cycle. "
+                  "It is also given while already playing, and is forgotten when the transport stops."),
+      schema({{"action", prop("string", QObject::tr("\"play\" or \"stop\"."))},
+              {"stop_at_bar", prop("integer", QObject::tr("Stop at the start of this bar (counted from 1); "
+                                                          "stop_at_bar 9 stops after 8 bars from bar 1."))},
+              {"stop_at_beat", prop("integer", QObject::tr("With stop_at_bar: the beat in that bar, counted from 1."))},
+              {"stop_at_tick", prop("integer", QObject::tr("Stop at this tick."))},
+              {"stop_at_seconds", prop("number", QObject::tr("Stop at this time in seconds."))}}, {"action"}));
     t.handler = [](const QJsonObject& args, McpDone done) {
       const QString a = args.value("action").toString();
       if(a != "play" && a != "stop")
@@ -1860,11 +1872,56 @@ void registerMcpTools(McpServer& server)
         done(QJsonObject(), QObject::tr("The transport follows external sync and can not be controlled."));
         return;
       }
-      if(a == "play")
-        MusEGlobal::song->setPlay(true);
-      else
-        MusEGlobal::song->setStop(true);
+      // The stop position, in the form tickFromPosition() takes.
+      QJsonObject stopPos;
+      if(args.contains("stop_at_tick"))
+        stopPos["tick"] = args.value("stop_at_tick");
+      else if(args.contains("stop_at_seconds"))
+        stopPos["seconds"] = args.value("stop_at_seconds");
+      else if(args.contains("stop_at_bar"))
+      {
+        stopPos["bar"] = args.value("stop_at_bar");
+        if(args.contains("stop_at_beat"))
+          stopPos["beat"] = args.value("stop_at_beat");
+      }
+      else if(args.contains("stop_at_beat"))
+      {
+        done(QJsonObject(), QObject::tr("stop_at_beat needs stop_at_bar."));
+        return;
+      }
       QJsonObject o;
+      if(!stopPos.isEmpty())
+      {
+        if(a != "play")
+        {
+          done(QJsonObject(), QObject::tr("A stop position is only given with play."));
+          return;
+        }
+        unsigned tick;
+        QString error;
+        if(!tickFromPosition(stopPos, tick, error))
+        {
+          done(QJsonObject(), error);
+          return;
+        }
+        if(tick <= MusEGlobal::song->cpos())
+        {
+          done(QJsonObject(), QObject::tr("The stop position must be after the cursor (tick %1).")
+                                .arg(MusEGlobal::song->cpos()));
+          return;
+        }
+        MusEGlobal::audio->setStopAtFrame(int64_t(MusEGlobal::tempomap.tick2frame(tick)));
+        o["stopAt"] = positionJson(tick);
+      }
+      // Not again while playing: setPlay() would move the position that Rewind on Stop goes back to.
+      if(a == "play" && !MusEGlobal::audio->isPlaying())
+        MusEGlobal::song->setPlay(true);
+      else if(a == "stop")
+      {
+        // Also when the transport has not started yet, so that a later play does not stop there.
+        MusEGlobal::audio->setStopAtFrame(-1);
+        MusEGlobal::song->setStop(true);
+      }
       o["requested"] = a;
       done(o, QString());
     };
@@ -3260,7 +3317,7 @@ void registerMcpTools(McpServer& server)
 
   //---------------------------------------------------------
   //   duplicate_track / move_tracks / freeze_track / unfreeze_track / set_folder_folded / set_track_color
-  //   set_track_comment
+  //   set_track_comment / set_track_type_visible
   //---------------------------------------------------------
   {
     QJsonObject parts = prop("string", QObject::tr("none (the default): no parts. duplicate: copies of the parts, "
@@ -3591,6 +3648,90 @@ void registerMcpTools(McpServer& server)
       QJsonObject o;
       o["track"] = tr->name();
       o["comment"] = tr->comment();
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    QJsonObject type = prop("string", QObject::tr("midi (midi and drum tracks), wave, audio_output, audio_group, "
+                                                  "audio_input, audio_aux or synth."));
+    type["enum"] = QJsonArray{"midi", "wave", "audio_output", "audio_group", "audio_input", "audio_aux", "synth"};
+    McpTool t = controlTool("set_track_type_visible",
+      QObject::tr("Shows or hides all tracks of a type in the arranger, like the visible track type buttons. Hidden "
+                  "tracks keep playing and are deselected. MusE can only hide tracks by type, not one by one. The "
+                  "setting is part of the global configuration (not the song) and is not undoable, like in the GUI. "
+                  "list_tracks shows which tracks are visible."),
+      schema({{"type", type},
+              {"visible", prop("boolean", QObject::tr("false to hide."))}}, {"type", "visible"}));
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      const QString type = args.value("type").toString();
+      const bool vis = args.value("visible").toBool();
+      void (*set)(bool) = nullptr;
+      bool (*get)() = nullptr;
+      if(type == "midi")              { set = &MidiTrack::setVisible;   get = &MidiTrack::visible; }
+      else if(type == "wave")         { set = &WaveTrack::setVisible;   get = &WaveTrack::visible; }
+      else if(type == "audio_output") { set = &AudioOutput::setVisible; get = &AudioOutput::visible; }
+      else if(type == "audio_group")  { set = &AudioGroup::setVisible;  get = &AudioGroup::visible; }
+      else if(type == "audio_input")  { set = &AudioInput::setVisible;  get = &AudioInput::visible; }
+      else if(type == "audio_aux")    { set = &AudioAux::setVisible;    get = &AudioAux::visible; }
+      else if(type == "synth")        { set = &SynthI::setVisible;      get = &SynthI::visible; }
+      if(!set)
+      {
+        done(QJsonObject(), QObject::tr("\"%1\" is not a track type that can be hidden. Give midi, wave, audio_output, "
+                                        "audio_group, audio_input, audio_aux or synth.").arg(type));
+        return;
+      }
+      if(get() != vis)
+      {
+        // As VisibleTracks::visibilityChanged() does. changeConfig() saves the setting and updates the buttons.
+        set(vis);
+        MusEGlobal::song->unselectHiddenTracks();
+        MusEGlobal::muse->changeConfig(true);
+        MusEGlobal::song->update(SC_TRACK_MODIFIED | SC_TRACK_RESIZED | SC_TRACK_SELECTION);
+      }
+      QJsonObject o;
+      o["type"] = type;
+      o["visible"] = get();
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+
+  //---------------------------------------------------------
+  //   show_window
+  //---------------------------------------------------------
+  {
+    static const QList<QPair<QString, MusEGui::MusE::ViewWindow>> windows = {
+      {"mixer_a", MusEGui::MusE::ViewMixerA}, {"mixer_b", MusEGui::MusE::ViewMixerB},
+      {"transport", MusEGui::MusE::ViewTransport}, {"bigtime", MusEGui::MusE::ViewBigTime},
+      {"marker", MusEGui::MusE::ViewMarker}, {"clip_list", MusEGui::MusE::ViewClipList},
+      {"master_list", MusEGui::MusE::ViewMasterList}};
+    QJsonArray names;
+    for(const auto& w : windows)
+      names.append(w.first);
+    QJsonObject window = prop("string", QObject::tr("mixer_a, mixer_b, transport, bigtime, marker, clip_list "
+                                                    "or master_list."));
+    window["enum"] = names;
+    McpTool t = controlTool("show_window",
+      QObject::tr("Shows or hides a window of the View menu, like its menu item: the mixers A and B, the transport "
+                  "panel, the bigtime window, or the marker, clip list and master track list docks. A shown window "
+                  "that is not docked is raised. Only the GUI changes, not the song."),
+      schema({{"window", window},
+              {"visible", prop("boolean", QObject::tr("false to hide. Default true."))}}, {"window"}));
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      const QString name = args.value("window").toString();
+      const auto it = std::find_if(windows.cbegin(), windows.cend(),
+                                   [&name](const QPair<QString, MusEGui::MusE::ViewWindow>& w) { return w.first == name; });
+      if(it == windows.cend())
+      {
+        done(QJsonObject(), QObject::tr("\"%1\" is not a window. Give mixer_a, mixer_b, transport, bigtime, marker, "
+                                        "clip_list or master_list.").arg(name));
+        return;
+      }
+      MusEGlobal::muse->showViewWindow(it->second, args.value("visible").toBool(true));
+      QJsonObject o;
+      o["window"] = name;
+      o["visible"] = MusEGlobal::muse->viewWindowVisible(it->second);
       done(o, QString());
     };
     server.addTool(t);
@@ -4050,15 +4191,31 @@ void registerMcpTools(McpServer& server)
       // Like the routing popup of the GUI: One single channel route per channel, as pending operations.
       // They are not undoable, like the same changes in the GUI.
       PendingOperationList operations;
-      const int n = qMin(a->channels(), b->channels());
-      for(int c = 0; c < n; ++c)
+      if(add)
       {
-        const Route s(a, c, 1);
-        const Route d(b, c, 1);
-        if(add && routeCanConnect(s, d))
-          operations.add(PendingOperationItem(s, d, PendingOperationItem::AddRoute));
-        else if(!add && routeCanDisconnect(s, d))
-          operations.add(PendingOperationItem(s, d, PendingOperationItem::DeleteRoute));
+        const int n = qMin(a->channels(), b->channels());
+        for(int c = 0; c < n; ++c)
+        {
+          const Route s(a, c, 1);
+          const Route d(b, c, 1);
+          if(routeCanConnect(s, d))
+            operations.add(PendingOperationItem(s, d, PendingOperationItem::AddRoute));
+        }
+      }
+      else
+      {
+        // Every route from a to b as it is stored, not only the single channel ones that add_route makes:
+        // a new track's default route to the output is one route for all channels (channel -1).
+        // An out route keeps the source channel in channel and the destination channel in remoteChannel.
+        for(const Route& r : *a->outRoutes())
+        {
+          if(r.type != Route::TRACK_ROUTE || r.track != b)
+            continue;
+          const Route s(a, r.channel, r.channels);
+          const Route d(b, r.remoteChannel, r.channels);
+          if(routeCanDisconnect(s, d))
+            operations.add(PendingOperationItem(s, d, PendingOperationItem::DeleteRoute));
+        }
       }
       if(operations.empty())
       {
@@ -4997,12 +5154,12 @@ void registerMcpTools(McpServer& server)
   {
     McpTool t = controlTool("save_song",
       QObject::tr("Saves the song to its current file, replacing it (the previous file is kept as .backup). "
-                  "A song that has never been saved has to be saved in MusE first."),
+                  "A song that has never been saved is saved with save_song_as."),
       schema(), McpTierDangerous);
     t.handler = [](const QJsonObject&, McpDone done) {
       if(MusEGlobal::museProject == MusEGlobal::museProjectInitPath)
       {
-        done(QJsonObject(), QObject::tr("The song has no file yet. Save it once in MusE."));
+        done(QJsonObject(), QObject::tr("The song has no file yet. Save it with save_song_as."));
         return;
       }
       // save() is a private slot of the main window.
@@ -5015,6 +5172,54 @@ void registerMcpTools(McpServer& server)
       }
       QJsonObject o;
       o["saved"] = true;
+      o["project"] = MusEGlobal::museProject;
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    McpTool t = controlTool("save_song_as",
+      QObject::tr("Saves the song under a new name in MusE's projects folder (Global Settings), like Save As with the "
+                  "project dialog: as <projects folder>/<name>/<name>.med, or <projects folder>/<name>.med when MusE is "
+                  "set not to make a folder for each project. The song then has that file and project folder; "
+                  "save_song saves to it from then on. Sound files that are already recorded are not copied, like "
+                  "Save As in MusE. An existing file is only replaced with overwrite."),
+      schema({{"name", prop("string", QObject::tr("The project name, without folders or extension."))},
+              {"overwrite", prop("boolean", QObject::tr("true to replace an existing song file."))}}, {"name"}),
+      McpTierDangerous);
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      QString name = args.value("name").toString().trimmed();
+      if(name.endsWith(".med"))
+        name.chop(4);
+      if(name.isEmpty() || name.startsWith('.') || name.contains('/') || name.contains('\\'))
+      {
+        done(QJsonObject(), QObject::tr("Give a project name without folders, like \"my song\"."));
+        return;
+      }
+      const QString base = MusEGlobal::config.projectBaseFolder;
+      if(base.isEmpty() || QDir::isRelativePath(base))
+      {
+        done(QJsonObject(), QObject::tr("MusE's projects folder is not set (it is \"%1\"). Set it in Global Settings, or "
+                                        "save the song in MusE.").arg(base));
+        return;
+      }
+      const QString folder = MusEGlobal::config.projectStoreInFolder ? QDir(base).filePath(name) : base;
+      const QString file = QDir::cleanPath(QDir(folder).filePath(name + ".med"));
+      if(QFileInfo::exists(file) && !args.value("overwrite").toBool())
+      {
+        done(QJsonObject(), QObject::tr("%1 exists. Set overwrite to replace it.").arg(file));
+        return;
+      }
+      QString error;
+      if(!MusEGlobal::muse->saveAsFile(file, false, &error))
+      {
+        done(QJsonObject(), error.isEmpty() ? QObject::tr("Saving %1 failed.").arg(file)
+                                            : QObject::tr("Saving %1 failed: %2").arg(file, error));
+        return;
+      }
+      QJsonObject o;
+      o["saved"] = true;
+      o["file"] = file;
       o["project"] = MusEGlobal::museProject;
       done(o, QString());
     };

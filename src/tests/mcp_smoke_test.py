@@ -123,7 +123,7 @@ READ_TOOLS = {"get_song_info", "get_transport", "list_tracks", "get_track", "lis
 CONTROL_TOOLS = {"set_patch", "transport", "set_position", "set_loop", "set_click", "set_locators", "set_track_mute", "set_track_solo",
                  "set_track_volume", "set_track_pan", "set_plugin_param", "set_plugin_on", "cancel_export",
                  "set_part_mute", "set_part_color", "select_parts", "select_tracks", "set_folder_folded",
-                 "set_track_color", "set_track_comment", "set_aux_send", "set_track_gain", "set_track_prefader", "set_track_off",
+                 "set_track_color", "set_track_comment", "set_track_type_visible", "show_window", "set_aux_send", "set_track_gain", "set_track_prefader", "set_track_off",
                  "set_track_monitor", "set_track_channels", "set_automation_type", "set_midi_controller",
                  "set_midi_track_properties"}
 RECORD_TOOLS = {"set_track_record_arm", "record"}
@@ -134,7 +134,7 @@ EDIT_TOOLS = {"add_track", "rename_track", "add_midi_part", "add_midi_notes", "m
               "resize_part", "rename_part", "split_part", "glue_parts", "copy_part", "declone_part", "set_wave_part_volume",
               "move_plugin", "shrink_parts", "expand_parts", "purge_hidden_events", "global_split",
               "duplicate_track", "move_tracks", "unfreeze_track"}
-DANGEROUS_TOOLS = {"delete_track", "delete_part", "remove_plugin", "save_song", "export_mixdown", "export_stems",
+DANGEROUS_TOOLS = {"delete_track", "delete_part", "remove_plugin", "save_song", "save_song_as", "export_mixdown", "export_stems",
                    "save_mixer_config", "load_mixer_config",
                    "global_cut", "global_insert", "freeze_track"}
 
@@ -311,6 +311,11 @@ if not has_edit:
     check(fails("add_track", {"type": "midi"}), "Edit tool is not available when the tier is off")
 if not has_danger:
     check(fails("delete_track", {"track": "x"}), "Dangerous tool is not available when the tier is off")
+else:
+    # save_song_as would make the song use another file, so only its refusals are tested.
+    check(fails("save_song_as", {"name": "a/b"}), "save_song_as refuses a name with folders")
+    check(fails("save_song_as", {"name": ""}), "save_song_as refuses an empty name")
+    check(fails("save_song_as", {"name": ".hidden"}), "save_song_as refuses a name that starts with a dot")
 
 # --- Edit tier ------------------------------------------------------------------------------------------
 midi = group_a = group_b = folder = wt = None
@@ -421,6 +426,14 @@ if has_edit:
             check(r is not None and track_info(group_a["name"]).get("comment") == "mcp test", "set_track_comment")
             ok("set_track_comment", {"track": group_a["name"], "comment": ""})
             check("comment" not in track_info(group_a["name"]), "an empty comment removes it")
+            was_visible = track_info(group_a["name"])["visible"]
+            r = ok("set_track_type_visible", {"type": "audio_group", "visible": False})
+            check(r is not None and r["visible"] is False and track_info(group_a["name"])["visible"] is False,
+                  "set_track_type_visible hides the group tracks")
+            check(fails("select_tracks", {"tracks": [group_a["name"]]}), "a hidden track can not be selected")
+            ok("set_track_type_visible", {"type": "audio_group", "visible": was_visible})
+            check(track_info(group_a["name"])["visible"] == was_visible, "set_track_type_visible is put back")
+            check(fails("set_track_type_visible", {"type": "folder", "visible": False}), "folders can not be hidden by type")
         ok("move_tracks_to_folder", {"tracks": [group_b["name"]]})
 
     # Parts and notes.
@@ -619,6 +632,15 @@ if has_edit:
         check(t is not None and not any(x["name"] == group_b["name"] for x in t["outRoutes"]), "the route is gone")
         check(fails("remove_route", {"from_track": group_a["name"], "to_track": group_b["name"]}), "remove_route of nothing is refused")
         check(fails("add_route", {"from_track": midi["name"] if midi else "x", "to_track": group_b["name"]}), "add_route needs audio tracks")
+    # A new wave track's default route to the output is one route for all channels (channel -1).
+    if wt:
+        outs = [x for x in track_info(wt["name"])["outRoutes"] if x["type"] == "track"]
+        if outs:
+            out = outs[0]["name"]
+            r = ok("remove_route", {"from_track": wt["name"], "to_track": out})
+            check(r is not None and not r["connected"], "remove_route removes the default all-channel route")
+            check(not any(x["name"] == out for x in track_info(wt["name"])["outRoutes"]), "the default route is gone")
+            ok("add_route", {"from_track": wt["name"], "to_track": out})
 
     # Drum map, tempo and time signature.
     drum = new_track("drum", "drum")
@@ -734,6 +756,13 @@ if has_edit:
 
 # --- Control tier ---------------------------------------------------------------------------------------
 if has_control:
+    # The bigtime window: shown, then hidden (it is left hidden).
+    r = ok("show_window", {"window": "bigtime"})
+    check(r is not None and r["visible"] is True, "show_window shows the bigtime window")
+    r = ok("show_window", {"window": "bigtime", "visible": False})
+    check(r is not None and r["visible"] is False, "show_window hides it again")
+    check(fails("show_window", {"window": "arranger"}), "show_window refuses an unknown window")
+
     # On a scratch track if there is one, otherwise on a real track whose values are put back.
     target = group_a["name"] if group_a else (audio[0]["name"] if audio else None)
     if target:
@@ -925,6 +954,45 @@ if has_control:
         check(wait_for(lambda: result("get_transport")[0]["playing"] is True), "transport play")
         ok("transport", {"action": "stop"})
         check(wait_for(lambda: result("get_transport")[0]["playing"] is False), "transport stop")
+
+        # Play with a stop position: the engine stops there, within an audio cycle.
+        check(fails("transport", {"action": "stop", "stop_at_seconds": 1.0}), "a stop position only goes with play")
+        check(fails("transport", {"action": "play", "stop_at_beat": 2}), "stop_at_beat needs stop_at_bar")
+        ok("set_position", {"seconds": 1.0})
+        wait_for(lambda: abs(result("get_transport")[0]["cursor"]["seconds"] - 1.0) < 0.01)
+        check(fails("transport", {"action": "play", "stop_at_seconds": 0.5}), "a stop position before the cursor is refused")
+        check(result("get_transport")[0]["playing"] is False, "a refused stop position does not start the transport")
+        ok("set_position", {"seconds": 0.0})
+        wait_for(lambda: result("get_transport")[0]["cursor"]["tick"] == 0)
+        started = time.time()
+        r = ok("transport", {"action": "play", "stop_at_seconds": 0.5})
+        check(r is not None and abs(r["stopAt"]["seconds"] - 0.5) < 0.01, "transport play answers with the stop position")
+        check(wait_for(lambda: result("get_transport")[0]["playing"] is True), "transport play with a stop position starts")
+        stopped = wait_for(lambda: result("get_transport")[0]["playing"] is False, timeout=5.0)
+        elapsed = time.time() - started
+        check(stopped and 0.3 < elapsed < 2.0, "the transport stops at the stop position (after %.2f s)" % elapsed)
+        tp = result("get_transport")[0]
+        if tp["engineFrame"] == 0:
+            print("      the play position went back (Rewind on Stop), where it stopped is not checked")
+        else:
+            info = result("get_song_info")[0]
+            stop_frame = int(0.5 * info["sampleRate"])
+            check(stop_frame <= tp["engineFrame"] <= stop_frame + info["segmentSize"],
+                  "it stops within an audio cycle of the stop position (engine frame %d, stop at %d)"
+                  % (tp["engineFrame"], stop_frame))
+        # A stop position is forgotten when the transport stops another way (here before it has even started).
+        ok("set_position", {"seconds": 0.0})
+        wait_for(lambda: result("get_transport")[0]["cursor"]["tick"] == 0)
+        ok("transport", {"action": "play", "stop_at_seconds": 0.5})
+        ok("transport", {"action": "stop"})
+        wait_for(lambda: result("get_transport")[0]["playing"] is False)
+        ok("set_position", {"seconds": 0.0})
+        wait_for(lambda: result("get_transport")[0]["cursor"]["tick"] == 0)
+        ok("transport", {"action": "play"})
+        time.sleep(1.0)
+        check(result("get_transport")[0]["playing"] is True, "an earlier stop position does not stop a later play")
+        ok("transport", {"action": "stop"})
+        wait_for(lambda: result("get_transport")[0]["playing"] is False)
         ok("set_position", {"tick": cursor})
     else:
         print("      transport is playing, the transport tests are skipped")

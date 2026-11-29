@@ -3146,32 +3146,46 @@ bool MusE::saveAs(bool overrideProjectSaveDialog)
       return false;
   }
 
+  QString error;
+  const bool ok = saveAsFile(name, true, &error);
+  if (!ok && !error.isEmpty())
+    QMessageBox::warning(this, "Path error", error, QMessageBox::Ok);
+  return ok;
+}
+
+//---------------------------------------------------------
+//   saveAsFile
+//    Save As without dialogs, to the given file: it becomes the song's file and its folder the project folder.
+//---------------------------------------------------------
+
+bool MusE::saveAsFile(const QString& name, bool overwriteWarn, QString* error)
+{
+  if (name.isEmpty())
+    return false;
+
+  const QString tempOldProj = MusEGlobal::museProject;
   MusEGlobal::museProject = QFileInfo(name).absolutePath();
   QDir dirmanipulator;
   if (!dirmanipulator.mkpath(MusEGlobal::museProject)) {
-    QMessageBox::warning(this,"Path error","Can't create project path", QMessageBox::Ok);
+    MusEGlobal::museProject = tempOldProj;
+    if (error)
+      *error = "Can't create project path";
     return false;
   }
 
-  bool ok = false;
-  if (!name.isEmpty()) {
-    QString tempOldProj = MusEGlobal::museProject;
-    MusEGlobal::museProject = QFileInfo(name).absolutePath();
-    ok = save(name, true, writeTopwinState);
-    if (ok) {
-      project.setFile(name);
-      _lastProjectFilePath = name;
-      _lastProjectWasTemplate = false;
-      _lastProjectLoadedConfig = true;
-      setWindowTitle(projectTitle(project.absoluteFilePath()));
-      addProjectToRecentList(name);
-    }
-    else
-      MusEGlobal::museProject = tempOldProj;
-
-    QDir::setCurrent(MusEGlobal::museProject);
+  const bool ok = save(name, overwriteWarn, writeTopwinState);
+  if (ok) {
+    project.setFile(name);
+    _lastProjectFilePath = name;
+    _lastProjectWasTemplate = false;
+    _lastProjectLoadedConfig = true;
+    setWindowTitle(projectTitle(project.absoluteFilePath()));
+    addProjectToRecentList(name);
   }
+  else
+    MusEGlobal::museProject = tempOldProj;
 
+  QDir::setCurrent(MusEGlobal::museProject);
   return ok;
 }
 //---------------------------------------------------------
@@ -5106,7 +5120,7 @@ void MusE::showMixer1(bool on)
 void MusE::showMixer2(bool on)
 {
     if (dockMixerB) {
-        mixer1Dock->setVisible(on);
+        mixer2Dock->setVisible(on);
     } else {
         if (on && mixer2 == nullptr) {
             mixer2 = new MusEGui::AudioMixerApp(this, &(MusEGlobal::config.mixer2), false);
@@ -5184,6 +5198,49 @@ void MusE::mixer2DockTopLevelChanged(bool)
                                    Qt::WindowCloseButtonHint);
         mixer2Dock->show();
     }
+}
+
+//---------------------------------------------------------
+//   viewWindowWidget / showViewWindow / viewWindowVisible
+//---------------------------------------------------------
+
+QWidget* MusE::viewWindowWidget(int win) const
+{
+    switch (win) {
+        case ViewMixerA:     return dockMixerA ? static_cast<QWidget*>(mixer1Dock) : static_cast<QWidget*>(mixer1);
+        case ViewMixerB:     return dockMixerB ? static_cast<QWidget*>(mixer2Dock) : static_cast<QWidget*>(mixer2);
+        case ViewTransport:  return transport;
+        case ViewBigTime:    return bigtime;
+        case ViewMarker:     return markerDock;
+        case ViewClipList:   return clipListDock;
+        case ViewMasterList: return masterListDock;
+    }
+    return nullptr;
+}
+
+void MusE::showViewWindow(ViewWindow win, bool on)
+{
+    switch (win) {
+        case ViewMixerA:     showMixer1(on); break;
+        case ViewMixerB:     showMixer2(on); break;
+        case ViewTransport:  showTransport(on); break;
+        case ViewBigTime:    showBigtime(on); break;
+        case ViewMarker:     showMarker(on); break;
+        case ViewClipList:   showClipList(on); break;
+        case ViewMasterList: showMasterList(on); break;
+    }
+    // A window that is already open may be behind the main window.
+    QWidget* w = viewWindowWidget(win);
+    if (on && w && w->isWindow()) {
+        w->raise();
+        w->activateWindow();
+    }
+}
+
+bool MusE::viewWindowVisible(ViewWindow win) const
+{
+    const QWidget* w = viewWindowWidget(win);
+    return w && w->isVisible();
 }
 
 //---------------------------------------------------------

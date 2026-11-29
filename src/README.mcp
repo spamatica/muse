@@ -38,10 +38,16 @@ Read (always on):
   get_audio_part, get_tempo_map, get_drum_map, list_midi_ports, list_patches, get_export_status
 
 Control (reversible, not undoable, applied like the mixer strips do):
-  transport, set_position, set_loop, set_click, set_locators, set_track_mute, set_track_solo,
+  transport (play can take a stop position, stop_at_bar/_beat/_tick/_seconds, at which the audio
+  engine stops the transport within one audio cycle; it is forgotten when the transport stops),
+  set_position, set_loop, set_click, set_locators, set_track_mute, set_track_solo,
   set_track_volume, set_track_pan, set_plugin_param, set_plugin_on, set_patch, cancel_export,
   set_part_mute and set_part_color (not undoable, like in the arranger),
-  set_folder_folded, set_track_color, set_track_comment (not undoable, like in the GUI),
+  set_folder_folded, set_track_color, set_track_comment, set_track_type_visible (shows or hides
+  all tracks of a type, like the visible track type buttons; global configuration, not the song;
+  not undoable, like in the GUI),
+  show_window (shows or hides a window of the View menu: mixer A/B, transport, bigtime, the marker,
+  clip list and master list docks; only the GUI changes),
   select_parts and select_tracks (the GUI's selection, for its commands on selected parts and tracks;
   the MCP tools name their parts and tracks and do not use it),
   mixer strips: set_aux_send, set_track_gain, set_track_prefader, set_track_off, set_track_monitor,
@@ -64,7 +70,7 @@ Edit (undoable unless the GUI's own action is not):
   add_marker, modify_marker, delete_marker, undo, redo
 
 Dangerous:
-  delete_track, delete_part, remove_plugin, save_song, export_mixdown, export_stems,
+  delete_track, delete_part, remove_plugin, save_song, save_song_as, export_mixdown, export_stems,
   save_mixer_config, load_mixer_config (with dry_run and the import report),
   global_cut, global_insert (between the locators; they also move the tempo, signature, key and
   markers, and are two undo steps, as in the GUI), freeze_track
@@ -73,6 +79,13 @@ Files (exports, mixer configurations) are only written and read inside the proje
 saved song (links can not lead out), and replaced only with overwrite: true. Exports run one at a
 time: the tool starts the export and answers at once, get_export_status follows it, cancel_export
 stops it. freeze_track works the same way and shares get_export_status and cancel_export.
+
+save_song_as saves the song by name in MusE's projects folder (Global Settings), as
+<projects folder>/<name>/<name>.med like the project dialog (or <projects folder>/<name>.med when
+MusE does not make a folder for each project); that becomes the song's file and project folder. It
+refuses a name with folders and a relative projects folder, replaces a file only with overwrite: true,
+and, like Save As in MusE, does not copy sound files. The smoke test only checks its refusals, since
+a save would move the song to another file.
 
 
 Rules for adding a tool
@@ -255,3 +268,8 @@ Done since the review
                                            edit       unfreeze_track
 34  Fold / unfold folder                   control    set_folder_folded
 35  Track color, comment                   control    set_track_color, set_track_comment
+    Show / hide tracks by type             control    set_track_type_visible (MusE has no per-track hiding)
+    Show / hide View menu windows          control    show_window
+    Save a new song (Save As)              dangerous  save_song_as (in the projects folder)
+    Play and stop at a position            control    transport with stop_at_* (Audio::setStopAtFrame());
+                                                      get_transport has the engine's exact engineFrame

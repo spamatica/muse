@@ -133,6 +133,8 @@ class Audio {
       std::atomic<StemCapture*> _stemCapture;
       // Held while the stem capture writes to its file, and while it is removed.
       std::mutex _stemMutex;
+      // Stop the transport when the play position reaches this frame, -1: not set. Cleared when the transport stops.
+      std::atomic<int64_t> _stopAtFrame;
       unsigned _loopFrame;     // Startframe of loop if in LOOP mode. Not quite the same as left marker !
       int _loopCount;         // Number of times we have looped so far
 
@@ -316,6 +318,10 @@ class Audio {
       //  until the audio and prefetch threads are done with the previous one. Does not delete it.
       void setStemCapture(StemCapture* sc);
       bool stemCaptureActive() const { return _stemCapture.load(std::memory_order_acquire) != nullptr; }
+      // Any thread. Stops the transport at the start of the first audio cycle at or after the frame
+      //  (so within one cycle of it), like the end of a bounce. -1 clears it. Stopping (or aborting a start) clears it too.
+      void setStopAtFrame(int64_t frame) { _stopAtFrame.store(frame, std::memory_order_release); }
+      int64_t stopAtFrame() const { return _stopAtFrame.load(std::memory_order_acquire); }
       void msgClearControllerEvents(AudioTrack*, int);
       void msgSeekPrevACEvent(AudioTrack*, int);
       void msgSeekNextACEvent(AudioTrack*, int);
