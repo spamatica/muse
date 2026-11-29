@@ -854,6 +854,11 @@ MusE::MusE() : QMainWindow()
       audioExportStemsAction = new QAction(*MusEGui::downmixFileSVGIcon, tr("Export Stems..."), this);
       audioExportStemsAction->setStatusTip(tr("Render the output of each chosen track to a file of its own"));
       audioRestartAction = new QAction(*MusEGui::restartSVGIcon, tr("Restart Audio"), this);
+      audioEffectProcessingAction = new QAction(tr("Process Effect Plugins"), this);
+      audioEffectProcessingAction->setCheckable(true);
+      audioEffectProcessingAction->setChecked(MusEGlobal::effectProcessing);
+      audioEffectProcessingAction->setStatusTip(tr("Switch off to skip the effect racks of all tracks and save processing "
+                                                   "power, for example while recording. Not saved with the song."));
       audioSaveMixerConfigAction = new QAction(tr("Save Mixer Configuration..."), this);
       audioSaveMixerConfigAction->setStatusTip(tr("Save the mixer settings and effect plugins of the audio tracks to a file"));
       audioLoadMixerConfigAction = new QAction(tr("Load Mixer Configuration..."), this);
@@ -895,6 +900,7 @@ MusE::MusE() : QMainWindow()
       mcpServer = new MusEGui::McpServer(this);
       MusEGui::registerMcpTools(*mcpServer);
       mcpIndicator = nullptr;
+      effectsOffIndicator = nullptr;
       mcpIndicatorTimer = nullptr;
       connect(mcpServer, &MusEGui::McpServer::statusChanged, this, [this]() { updateMcpIndicator(); });
       connect(mcpServer, &MusEGui::McpServer::activity, this, [this]() { updateMcpIndicator(true); });
@@ -983,6 +989,7 @@ MusE::MusE() : QMainWindow()
       connect(audioBounce2FileAction, SIGNAL(triggered()), SLOT(bounceToFile()));
       connect(audioExportStemsAction, SIGNAL(triggered()), SLOT(exportStems()));
       connect(audioRestartAction, SIGNAL(triggered()), SLOT(seqRestart()));
+      connect(audioEffectProcessingAction, &QAction::triggered, [this](bool on) { setEffectProcessing(on); });
 
 
       connect(audioSaveMixerConfigAction, &QAction::triggered, [this]() { MusEGui::saveMixerConfiguration(this); });
@@ -1232,6 +1239,8 @@ MusE::MusE() : QMainWindow()
       menu_audio->addSeparator();
       menu_audio->addAction(audioSaveMixerConfigAction);
       menu_audio->addAction(audioLoadMixerConfigAction);
+      menu_audio->addSeparator();
+      menu_audio->addAction(audioEffectProcessingAction);
       menu_audio->addSeparator();
       menu_audio->addAction(audioRestartAction);
       menu_audio->addSeparator();
@@ -4220,6 +4229,8 @@ void MusE::bounceToTrack(MusECore::AudioOutput* ao)
       {
       if (MusEGlobal::audio->bounce())
         return;
+      if (!confirmEffectProcessing(tr("MusE: Record Downmix to Track")))
+        return;
 
       MusEGlobal::song->bounceOutput = nullptr;
       MusEGlobal::song->bounceTrack = nullptr;
@@ -4340,6 +4351,8 @@ void MusE::bounceToFile(MusECore::AudioOutput* ao)
 {
     if(MusEGlobal::audio->bounce())
         return;
+    if(!confirmEffectProcessing(tr("MusE: Record Downmix to File")))
+        return;
     MusEGlobal::song->bounceOutput = nullptr;
     MusEGlobal::song->bounceTrack = nullptr;
     if(!ao)
@@ -4425,6 +4438,8 @@ void MusE::exportStems()
         QMessageBox::warning(this, tr("Export Stems"), tr("Stop the transport before exporting stems."));
         return;
     }
+    if(!confirmEffectProcessing(tr("Export Stems")))
+        return;
     const QString projectName = project.completeBaseName().isEmpty() ?
                                 QString("untitled") : project.completeBaseName();
     MusECore::StemExportSettings settings;
@@ -5019,6 +5034,7 @@ void MusE::updateConfiguration()
       audioBounce2FileAction->setShortcut(MusEGui::shortcuts[MusEGui::SHRT_AUDIO_BOUNCE_TO_FILE].key);
       audioExportStemsAction->setShortcut(MusEGui::shortcuts[MusEGui::SHRT_AUDIO_EXPORT_STEMS].key);
       audioRestartAction->setShortcut(MusEGui::shortcuts[MusEGui::SHRT_AUDIO_RESTART].key);
+      audioEffectProcessingAction->setShortcut(MusEGui::shortcuts[MusEGui::SHRT_AUDIO_EFFECT_PROCESSING].key);
 
 // REMOVE Tim. automation. Removed.
 // Deprecated. MusEGlobal::automation is now fixed TRUE
@@ -6338,7 +6354,47 @@ void MusE::initStatusBar() {
     }
     updateMcpIndicator();
 
+    // Shows that the effect racks are not processed (Audio menu, Process Effect Plugins).
+    effectsOffIndicator = new QLabel(tr("Effects off"), statusBar());
+    effectsOffIndicator->setContentsMargins(6, 0, 6, 0);
+    effectsOffIndicator->setStyleSheet("QLabel { color: white; background-color: #b03030; }");
+    effectsOffIndicator->setToolTip(tr("The effect plugins of all tracks are switched off (Audio menu, Process Effect Plugins)"));
+    effectsOffIndicator->setVisible(!MusEGlobal::effectProcessing);
+    statusBar()->addPermanentWidget(effectsOffIndicator);
+
     updateStatusBar();
+}
+
+//---------------------------------------------------------
+//   setEffectProcessing
+//---------------------------------------------------------
+
+void MusE::setEffectProcessing(bool on)
+{
+    // The audio thread reads it at the start of each rack and in the latency scan of each cycle.
+    //  Switching while playing may glitch once while the latency compensation changes.
+    MusEGlobal::effectProcessing.store(on);
+    if(audioEffectProcessingAction->isChecked() != on)
+      audioEffectProcessingAction->setChecked(on);
+    if(effectsOffIndicator)
+      effectsOffIndicator->setVisible(!on);
+}
+
+//---------------------------------------------------------
+//   confirmEffectProcessing
+//---------------------------------------------------------
+
+bool MusE::confirmEffectProcessing(const QString& title)
+{
+    if(MusEGlobal::effectProcessing)
+      return true;
+    if(QMessageBox::question(this, title,
+         tr("The effect plugins are switched off (Audio menu, Process Effect Plugins), the result would be "
+            "rendered without them.\nSwitch the effect plugins on and continue?"),
+         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes) != QMessageBox::Yes)
+      return false;
+    setEffectProcessing(true);
+    return true;
 }
 
 void MusE::updateMcpIndicator(bool activity)

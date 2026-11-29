@@ -1092,7 +1092,9 @@ void registerMcpTools(McpServer& server)
     t.description = QObject::tr("The transport: whether it is playing or recording, the position of the cursor and the "
                                 "left and right locators (as ticks, frames, seconds and bar/beat), loop and punch, and the "
                                 "tempo and time signature at the cursor. The cursor is the GUI's, updated a few times a "
-                                "second while playing; engineFrame is the audio engine's exact play position.");
+                                "second while playing; engineFrame is the audio engine's exact play position. "
+                                "effectProcessing is false while the effect plugins of all tracks are switched off "
+                                "(set_effect_processing).");
     t.inputSchema = schema();
     t.handler = [](const QJsonObject&, McpDone done) {
       Song* s = MusEGlobal::song;
@@ -1109,6 +1111,7 @@ void registerMcpTools(McpServer& server)
       o["rightLocator"] = positionJson(s->rpos());
       o["tempoBpmAtCursor"] = round2(tempoBpm(s->cpos()));
       o["timeSignatureAtCursor"] = timeSigJson(s->cpos());
+      o["effectProcessing"] = MusEGlobal::effectProcessing.load();
       done(o, QString());
     };
     server.addTool(t);
@@ -1981,6 +1984,24 @@ void registerMcpTools(McpServer& server)
       MusEGlobal::song->setClick(args.value("on").toBool());
       QJsonObject o;
       o["click"] = MusEGlobal::song->click();
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    McpTool t = controlTool("set_effect_processing",
+      QObject::tr("Switches the processing of the effect plugins of all tracks (every effect rack, including those of "
+                  "synth, input, group, aux and output tracks) on or off, as Audio > Process Effect Plugins does. "
+                  "Off, the plugins are not run at all, which saves processing power, for example while recording; "
+                  "each plugin keeps its own on/off state and settings, and their latency counts as zero. Soft synths "
+                  "keep running. Exports and freezing are refused while it is off. Not undoable and not saved with the "
+                  "song; MusE starts with it on. Best switched while the transport is stopped, during playback the "
+                  "sound may glitch once."),
+      schema({{"on", prop("boolean", QObject::tr("true to process the effect plugins, false to skip them."))}}, {"on"}));
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      MusEGlobal::muse->setEffectProcessing(args.value("on").toBool());
+      QJsonObject o;
+      o["effectProcessing"] = MusEGlobal::effectProcessing.load();
       done(o, QString());
     };
     server.addTool(t);

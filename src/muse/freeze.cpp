@@ -521,6 +521,13 @@ bool Song::freezeTrackStart(AudioTrack* t, QString* error)
   if(MusEGlobal::audio->isPlaying() || MusEGlobal::audio->bounce() || freezeTrack)
   
     return fail(tr("Stop the transport before freezing a track."));
+  if(!MusEGlobal::effectProcessing)
+  {
+    if(error)
+      return fail(tr("The effect plugins are switched off (Audio menu, Process Effect Plugins). Switch them on before freezing."));
+    if(!MusEGlobal::muse->confirmEffectProcessing(title))
+      return true;
+  }
   if(t->off() || t->isMute() || t->recordFlag())
   
     return fail(tr("The track must be on and audible (not muted, and no other track soloed), and not armed for recording."));

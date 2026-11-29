@@ -228,6 +228,8 @@ class MusE : public QMainWindow
     void updateMcpIndicator(bool activity = false);
     QAction *audioSaveMixerConfigAction, *audioLoadMixerConfigAction;
     QAction *audioBounce2TrackAction, *audioBounce2FileAction, *audioExportStemsAction, *audioRestartAction;
+    QAction *audioEffectProcessingAction;
+    QLabel* effectsOffIndicator;
 
     // Automation Menu Actions
     // REMOVE Tim. automation. Removed.
@@ -556,6 +558,13 @@ public:
     // Shows or hides it as its View menu action does, and raises a shown window that is not docked.
     void showViewWindow(ViewWindow win, bool on);
     bool viewWindowVisible(ViewWindow win) const;
+
+    // Switches the processing of all effect racks on or off (MusEGlobal::effectProcessing) and updates
+    //  the menu and the status bar. Not undoable and not saved with the song.
+    void setEffectProcessing(bool on);
+    // Before rendering: If effect processing is off, asks whether to switch it on. Returns false if the
+    //  user does not want that, then nothing should be rendered.
+    bool confirmEffectProcessing(const QString& title);
 
     void seqStop();
     bool seqStart();

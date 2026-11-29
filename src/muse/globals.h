@@ -25,6 +25,7 @@
 #define GLOBALS_H
 
 #include <sys/types.h>
+#include <atomic>
 
 #include <QString>
 #include <QAction>
@@ -53,6 +54,11 @@ namespace MusEGlobal {
 extern const float denormalBias;
 
 extern int sampleRate;
+// Whether the effect racks of the audio tracks are processed (Audio menu, Process Effect Plugins).
+// Off, every rack is skipped as the rack of a track that is off: its plugins are deactivated and
+//  not run, and its latency counts as zero. Not saved, on when MusE starts.
+// Set it with MusE::setEffectProcessing(), which also updates the GUI.
+extern std::atomic<bool> effectProcessing;
 extern unsigned segmentSize;
 extern unsigned fifoLength; // inversely proportional to segmentSize
 extern int segmentCount;

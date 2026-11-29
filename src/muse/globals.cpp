@@ -32,6 +32,7 @@
 namespace MusEGlobal {
 
 int sampleRate   = 44100;
+std::atomic<bool> effectProcessing(true);
 unsigned segmentSize  = 1024U;    // segmentSize in frames (set by JACK)
 unsigned fifoLength =  128;       // 131072/segmentSize
                                   // 131072 - magic number that gives a sufficient buffer size

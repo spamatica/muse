@@ -125,7 +125,7 @@ CONTROL_TOOLS = {"set_patch", "transport", "set_position", "set_loop", "set_clic
                  "set_part_mute", "set_part_color", "select_parts", "select_tracks", "set_folder_folded",
                  "set_track_color", "set_track_comment", "set_track_type_visible", "show_window", "set_aux_send", "set_track_gain", "set_track_prefader", "set_track_off",
                  "set_track_monitor", "set_track_channels", "set_automation_type", "set_midi_controller",
-                 "set_midi_track_properties"}
+                 "set_midi_track_properties", "set_effect_processing"}
 RECORD_TOOLS = {"set_track_record_arm", "record"}
 EDIT_TOOLS = {"add_track", "rename_track", "add_midi_part", "add_midi_notes", "move_part", "add_route", "remove_route",
               "undo", "redo", "add_plugin", "add_synth_track", "move_tracks_to_folder", "save_plugin_preset",
@@ -949,6 +949,18 @@ if has_control:
         r = ok("set_click", {"on": True})
         check(r is not None and r["click"] is True, "set_click")
         ok("set_click", {"on": False})
+
+        check(result("get_transport")[0]["effectProcessing"] is True, "effect processing is on")
+        r = ok("set_effect_processing", {"on": False})
+        check(r is not None and r["effectProcessing"] is False and
+              result("get_transport")[0]["effectProcessing"] is False, "set_effect_processing off")
+        if "export_mixdown" in tools:
+            _, err = result("export_mixdown", {"path": "mcptest-effects-off"})
+            check(err is not None and "effect plugins are switched off" in err["content"][0]["text"],
+                  "no export while the effect plugins are off")
+        r = ok("set_effect_processing", {"on": True})
+        check(r is not None and r["effectProcessing"] is True and
+              result("get_transport")[0]["effectProcessing"] is True, "set_effect_processing on again")
         check(fails("transport", {"action": "rewind"}), "transport with a wrong action is refused")
         ok("transport", {"action": "play"})
         check(wait_for(lambda: result("get_transport")[0]["playing"] is True), "transport play")

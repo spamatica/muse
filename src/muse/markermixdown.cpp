@@ -72,6 +72,8 @@ QString exportBlockedReason()
     return QObject::tr("Switch off recording before exporting.");
   if(MusEGlobal::extSyncFlag)
     return QObject::tr("The transport follows external sync, exports are not possible.");
+  if(!MusEGlobal::effectProcessing)
+    return QObject::tr("The effect plugins are switched off (Audio menu, Process Effect Plugins). Switch them on before exporting.");
   return QString();
 }
 

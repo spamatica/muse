@@ -29,7 +29,7 @@ Code:
   AGENTS.md                           short description for coding agents
 
 
-The tools (99)
+The tools (103)
 --------------
 
 Read (always on):
@@ -53,7 +53,12 @@ Control (reversible, not undoable, applied like the mixer strips do):
   mixer strips: set_aux_send, set_track_gain, set_track_prefader, set_track_off, set_track_monitor,
   set_track_channels, set_automation_type, set_midi_controller (volume, pan, reverb, chorus,
   variation or any CC of a midi track's port and channel), set_midi_track_properties (transpose,
-  delay, length, velocity, compression)
+  delay, length, velocity, compression),
+  set_effect_processing (all effect racks on or off, as Audio > Process Effect Plugins: off, no
+  effect plugin is run, to save processing power while recording; each plugin keeps its own on/off
+  state; the racks' latency counts as zero; soft synths keep running; exports and freezing are
+  refused while it is off; not saved with the song, MusE starts with it on; get_transport has
+  effectProcessing)
 
 Record:
   set_track_record_arm, record
@@ -121,7 +126,7 @@ The Edit tier makes scratch tracks (mcptest<pid>-...), the Dangerous tier delete
 the export tests in a scratch folder in the project folder, which it removes. It never records and
 never saves the song.
 
-A run headless, that passes completely (365 checks on 2026-11-23): use the stems test project, give
+A run headless, that passes completely (389 checks on 2026-11-29): use the stems test project, give
 MusE a home of its own (without that it may quit while loading the song), and an installed copy of
 the build through APPDIR: MusE starts the plugin scanner by its installed path, and without plugins
 the plugin tests are skipped (list_plugins finds nothing). The LADSPA example plugins (ladspa-sdk)
