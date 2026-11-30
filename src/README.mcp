@@ -133,7 +133,7 @@ The Edit tier makes scratch tracks (mcptest<pid>-...), the Dangerous tier delete
 the export tests in a scratch folder in the project folder, which it removes. It never records and
 never saves the song.
 
-A run headless, that passes completely (389 checks on 2026-11-29): use the stems test project, give
+A run headless, that passes completely (440 checks on 2026-11-30): use the stems test project, give
 MusE a home of its own (without that it may quit while loading the song), and an installed copy of
 the build through APPDIR: MusE starts the plugin scanner by its installed path, and without plugins
 the plugin tests are skipped (list_plugins finds nothing). The LADSPA example plugins (ladspa-sdk)
