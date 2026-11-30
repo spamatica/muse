@@ -319,6 +319,7 @@ target_link_libraries(core
       muse_string
       plugin_scan_module
       plugin_cache_writer_module
+      plugin_cache_reader_module
       Threads::Threads
       synti
       sysex_helper_module
@@ -352,9 +353,12 @@ if (VST3_SUPPORT)
       target_link_libraries(core ${X11_X11_LIB})
 endif (VST3_SUPPORT)
 
-if(NOT LV2_USE_PLUGIN_CACHE)
-      target_link_libraries(core plugin_cache_reader_module)
-endif(NOT LV2_USE_PLUGIN_CACHE)
+# # condition removed, always link reader module, else linker error likely
+# if(NOT LV2_USE_PLUGIN_CACHE)
+#       target_link_libraries(core plugin_cache_reader_module)
+# endif(NOT LV2_USE_PLUGIN_CACHE)
+
+
 
 if(NOT HAVE_CXX_ATOMICS_WITHOUT_LIB OR NOT HAVE_CXX_ATOMICS64_WITHOUT_LIB)
       message("Warning: HAVE_CXX_ATOMICS_WITHOUT_LIB or HAVE_CXX_ATOMICS64_WITHOUT_LIB are false. Linking core with required libatomic.")
