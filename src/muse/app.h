@@ -60,6 +60,7 @@ class QToolBar;
 class QToolButton;
 class QProgressDialog;
 class QTimer;
+class QLabel;
 class QMdiSubWindow;
 class MuseMdiArea;
 class QDockWidget;
@@ -89,6 +90,7 @@ class ClipListEdit;
 class EditInstrument;
 class EditToolBar;
 class GlobalSettingsConfig;
+class McpServer;
 class MRConfig;
 class MarkerView;
 class LMaster;
@@ -203,6 +205,9 @@ class MusE : public QMainWindow
 
     QList<QDockWidget *> hiddenDocks;
 
+    // The widget of a View menu window: the dock of a docked mixer, nullptr if not created yet.
+    QWidget* viewWindowWidget(int win) const;
+
     // View Menu actions
     QAction *viewTransportAction, *viewBigtimeAction, *viewMixerAAction, *viewMixerBAction, *viewCliplistAction, *viewMarkerAction;
     QAction *fullscreenAction, *toggleDocksAction;
@@ -216,8 +221,15 @@ class MusE : public QMainWindow
 #endif
 
     // Audio Menu Actions
+    QAction *settingsMcpAction;
+    MusEGui::McpServer* mcpServer;
+    QLabel* mcpIndicator;
+    QTimer* mcpIndicatorTimer;
+    void updateMcpIndicator(bool activity = false);
     QAction *audioSaveMixerConfigAction, *audioLoadMixerConfigAction;
     QAction *audioBounce2TrackAction, *audioBounce2FileAction, *audioExportStemsAction, *audioRestartAction;
+    QAction *audioEffectProcessingAction;
+    QLabel* effectsOffIndicator;
 
     // Automation Menu Actions
     // REMOVE Tim. automation. Removed.
@@ -535,6 +547,24 @@ public:
 
     // writeFlag: Write to configuration file.
     void changeConfig(bool writeFlag);
+
+    // Save As without dialogs (used by the MCP server and saveAs()). The file becomes the song's file and
+    //  its folder, which is created, the project folder. overwriteWarn: ask before replacing a file.
+    //  On failure error, if given, gets the reason when it is not reported by a message box already.
+    bool saveAsFile(const QString& name, bool overwriteWarn, QString* error = nullptr);
+
+    // The windows of the View menu that can be shown and hidden (used by the MCP server).
+    enum ViewWindow { ViewMixerA, ViewMixerB, ViewTransport, ViewBigTime, ViewMarker, ViewClipList, ViewMasterList };
+    // Shows or hides it as its View menu action does, and raises a shown window that is not docked.
+    void showViewWindow(ViewWindow win, bool on);
+    bool viewWindowVisible(ViewWindow win) const;
+
+    // Switches the processing of all effect racks on or off (MusEGlobal::effectProcessing) and updates
+    //  the menu and the status bar. Not undoable and not saved with the song.
+    void setEffectProcessing(bool on);
+    // Before rendering: If effect processing is off, asks whether to switch it on. Returns false if the
+    //  user does not want that, then nothing should be rendered.
+    bool confirmEffectProcessing(const QString& title);
 
     void seqStop();
     bool seqStart();

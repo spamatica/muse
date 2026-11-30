@@ -147,6 +147,7 @@ Audio::Audio()
       _bounceState  = BounceOff;
       _freezeEndFrame = 0;
       _stemCapture  = nullptr;
+      _stopAtFrame  = -1;
       _loopFrame    = 0;
       _loopCount    = 0;
       m_Xruns       = 0;
@@ -860,7 +861,14 @@ void Audio::process(unsigned frames)
                   MusEGlobal::audioDevice->stopTransport();
                   return;
                   }
-                  
+
+            // A requested stop position (MCP transport stop_at). Cleared by stopRolling().
+            const int64_t stopAt = _stopAtFrame.load(std::memory_order_acquire);
+            if (stopAt >= 0 && int64_t(_pos.frame()) >= stopAt) {
+                  MusEGlobal::audioDevice->stopTransport();
+                  return;
+                  }
+
 #ifdef _JACK_TIMEBASE_DRIVES_MIDI_
             unsigned curr_jt_tick, next_jt_ticks;
             use_jack_timebase = 
@@ -1876,8 +1884,9 @@ void Audio::abortRolling()
 {
       if (MusEGlobal::debugMsg)
         fprintf(stderr, "Audio::abortRolling state %s\n", audioStates[state]);
-      
+
       state = STOP;
+      _stopAtFrame.store(-1, std::memory_order_release);
 
       //
       // Clear midi device notes and stop stuck notes:
@@ -1936,8 +1945,9 @@ void Audio::stopRolling()
 {
       if (MusEGlobal::debugMsg)
         fprintf(stderr, "Audio::stopRolling state %s\n", audioStates[state]);
-      
+
       state = STOP;
+      _stopAtFrame.store(-1, std::memory_order_release);
 
       //
       // Clear midi device notes and stop stuck notes:

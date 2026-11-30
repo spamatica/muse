@@ -2088,6 +2088,9 @@ void Pipeline::initBuffers()
 float Pipeline::latency() const
 {
   float l = 0.0f;
+  // The racks are not processed, so they delay nothing.
+  if(!MusEGlobal::effectProcessing.load(std::memory_order_relaxed))
+    return l;
   const PluginI* p;
   for(int i = 0; i < MusECore::PipelineDepth; ++i)
   {
@@ -2559,6 +2562,11 @@ void Pipeline::guiHeartBeat()
 void Pipeline::apply(unsigned pos, unsigned long ports, unsigned long nframes, bool wantActive, float** buffer1)
 {
       bool swap = false;
+
+      // Effect processing is switched off globally: Treat the rack like the rack of a track that is off.
+      //  The plugins are deactivated and not run, the buffers pass unchanged.
+      if(!MusEGlobal::effectProcessing.load(std::memory_order_relaxed))
+        wantActive = false;
 
       // Divide up the total pipeline latency to distribute latency correction
       //  among the plugins according to the latency of each plugin. Each has

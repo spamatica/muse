@@ -1,0 +1,285 @@
+MCP server in MusE: handover
+=============================
+
+Status as of 2026-11-23, branch mcp-server (not merged into master). The server works and is tested;
+what is missing compared to the GUI is listed in "Gaps" at the end, for deciding what comes next.
+
+
+What it is
+----------
+
+A Model Context Protocol server inside MusE, so that an AI client (Claude Code, Claude Desktop, ...)
+can read and change the song. Settings > MCP Server switches it on and shows the address, the token
+and an activity log.
+
+- HTTP on 127.0.0.1 only, one POST endpoint /mcp, JSON-RPC (no SSE, no sessions). A hand-written
+  HTTP/1.1 layer on QTcpServer, JSON with QJsonDocument; the only new dependency is Qt5 Network.
+- Off by default. Every request needs the bearer token. A foreign Host or Origin header is refused
+  (DNS rebinding).
+- Settings and token are in <config>/MusE/MusE/mcp.conf (mode 0600), not in the global config.
+  A token shorter than 32 characters is replaced by a generated one when MusE starts.
+- The tools are grouped in tiers that the user switches on in the dialog. A tool of a tier that is
+  off is not even listed to the client.
+
+Code:
+  muse/components/mcpserver.{h,cpp}   HTTP, JSON-RPC, tiers, settings, McpTool
+  muse/components/mcptools.cpp        all tools (registerMcpTools())
+  muse/components/mcpdialog.{h,cpp}   settings dialog and activity log
+  tests/mcp_smoke_test.py             test against a running MusE
+  AGENTS.md                           short description for coding agents
+
+
+The tools (119)
+--------------
+
+Read (always on):
+  get_song_info, get_transport, list_tracks, get_track, list_parts, get_levels, measure_levels,
+  list_audio_ports, list_markers, list_plugins, list_synths, list_plugin_presets, get_midi_notes,
+  get_audio_part, get_tempo_map, get_drum_map, list_midi_ports, list_patches, get_export_status,
+  get_midi_events
+
+Control (reversible, not undoable, applied like the mixer strips do):
+  transport (play can take a stop position, stop_at_bar/_beat/_tick/_seconds, at which the audio
+  engine stops the transport within one audio cycle; it is forgotten when the transport stops),
+  set_position, set_loop, set_click, set_locators, set_track_mute, set_track_solo,
+  set_track_volume, set_track_pan, set_plugin_param, set_plugin_on, set_patch, cancel_export,
+  set_part_mute and set_part_color (not undoable, like in the arranger),
+  set_folder_folded, set_track_color, set_track_comment, set_track_type_visible (shows or hides
+  all tracks of a type, like the visible track type buttons; global configuration, not the song;
+  not undoable, like in the GUI),
+  show_window (shows or hides a window of the View menu: mixer A/B, transport, bigtime, the marker,
+  clip list and master list docks; only the GUI changes),
+  select_parts and select_tracks (the GUI's selection, for its commands on selected parts and tracks;
+  the MCP tools name their parts and tracks and do not use it),
+  mixer strips: set_aux_send, set_track_gain, set_track_prefader, set_track_off, set_track_monitor,
+  set_track_channels, set_automation_type, set_midi_controller (volume, pan, reverb, chorus,
+  variation or any CC of a midi track's port and channel), set_midi_track_properties (transpose,
+  delay, length, velocity, compression),
+  set_effect_processing (all effect racks on or off, as Audio > Process Effect Plugins: off, no
+  effect plugin is run, to save processing power while recording; each plugin keeps its own on/off
+  state; the racks' latency counts as zero; soft synths keep running; exports and freezing are
+  refused while it is off; not saved with the song, MusE starts with it on; get_transport has
+  effectProcessing)
+
+Record:
+  set_track_record_arm, record
+
+Edit (undoable unless the GUI's own action is not):
+  add_track, rename_track, add_synth_track, move_tracks_to_folder, add_midi_part, move_part,
+  resize_part, rename_part, split_part, glue_parts, copy_part (copy or clone), declone_part,
+  set_wave_part_volume (volume and fades), shrink_parts, expand_parts, purge_hidden_events,
+  global_split, duplicate_track, move_tracks (up/down/top/bottom, or onto a track as in drag and
+  drop), unfreeze_track (not undoable, like in the GUI),
+  midi functions on given parts (all notes or between the locators): quantize_notes, transpose_notes,
+  change_note_velocity, crescendo, change_note_length, set_note_length, legato, delete_overlaps,
+  move_notes; add_midi_events, delete_midi_events (controllers, pitch bend, program, aftertouch,
+  sysex, meta), convert_midi_track (midi <-> drum, not undoable, like in the GUI),
+  add_midi_notes, modify_midi_notes, delete_midi_notes, add_plugin, save_plugin_preset,
+  load_plugin_preset, move_plugin (also to another track), add_route, remove_route (not undoable, like in the GUI), set_tempo,
+  set_time_signature, set_tempo_map_enabled (not undoable), set_midi_track_output (not undoable),
+  set_key, delete_tempo_map_entry, move_tempo_map_entry (tempo, signature or key changes; not the
+  one at the start, as in the master track's list), add_marker, modify_marker, delete_marker, undo,
+  redo
+
+Dangerous:
+  delete_track, delete_part, remove_plugin, save_song, save_song_as, export_mixdown, export_stems,
+  save_mixer_config, load_mixer_config (with dry_run and the import report),
+  global_cut, global_insert (between the locators; they also move the tempo, signature, key and
+  markers, and are two undo steps, as in the GUI), freeze_track
+
+Files (exports, mixer configurations) are only written and read inside the project folder of a
+saved song (links can not lead out), and replaced only with overwrite: true. Exports run one at a
+time: the tool starts the export and answers at once, get_export_status follows it, cancel_export
+stops it. freeze_track works the same way and shares get_export_status and cancel_export.
+
+save_song_as saves the song by name in MusE's projects folder (Global Settings), as
+<projects folder>/<name>/<name>.med like the project dialog (or <projects folder>/<name>.med when
+MusE does not make a folder for each project); that becomes the song's file and project folder. It
+refuses a name with folders and a relative projects folder, replaces a file only with overwrite: true,
+and, like Save As in MusE, does not copy sound files. The smoke test only checks its refusals, since
+a save would move the song to another file.
+
+
+Rules for adding a tool
+-----------------------
+
+- Tools run in the GUI thread. Change the song the way the GUI does: through Undo (applyOperation /
+  applyOperationGroup) for undoable edits, PendingOperationList + msgExecutePendingOperations for the
+  rest. Never touch song containers directly. Look for the GUI action that does the same and use its
+  code path, so the result is identical.
+- Pick the tier by consequence: read = no change; control = reversible and harmless; record = makes
+  files by recording; edit = changes the song (undoable where possible); dangerous = deletes, writes
+  files, or takes over the transport. Mark "not undoable" in the description where the GUI is too.
+- Helpers in mcptools.cpp: schema()/prop()/trackListProp(), controlTool(name, description, schema,
+  tier), trackFromArgs(), positionProps()/tickFromPosition() (tick, seconds, or bar and beat, as in
+  set_position), positionJson(), markerFromArgs(), pathInProject(), outputFromArgs().
+- Tools name what they work on (track, part start tick, slot, ...). They do not work on the GUI's
+  selection; select_parts and select_tracks only set it for the user's own GUI commands.
+- The handler must call done() exactly once. It may do so later (measure_levels does), but a long
+  job should rather start and answer at once, with a status tool (as the exports do).
+- Descriptions are for the AI client: say what the tool does, what the arguments mean, units,
+  ranges, and what is not possible. Errors are plain sentences that say what to do instead.
+- Add the tool to the tier set in tests/mcp_smoke_test.py and test it there; put back whatever the
+  test changes (undo, or restore the value).
+
+
+Testing
+-------
+
+  tests/mcp_smoke_test.py PORT TOKEN
+
+against a running MusE with the server on. Tiers that are off are only checked for not being listed.
+The Edit tier makes scratch tracks (mcptest<pid>-...), the Dangerous tier deletes them again and does
+the export tests in a scratch folder in the project folder, which it removes. It never records and
+never saves the song.
+
+A run headless, that passes completely (440 checks on 2026-11-30): use the stems test project, give
+MusE a home of its own (without that it may quit while loading the song), and an installed copy of
+the build through APPDIR: MusE starts the plugin scanner by its installed path, and without plugins
+the plugin tests are skipped (list_plugins finds nothing). The LADSPA example plugins (ladspa-sdk)
+and MusE's own are enough.
+
+  WORK=/some/scratch/folder
+  make -C build install DESTDIR=$WORK/inst
+  STEMTEST_WORK=$WORK tests/stem_export/run.sh build/muse/muse4     # makes $WORK/project and $WORK/home
+  CFG=$WORK/home/.config/MusE/MusE
+  printf '[General]\nenabled=true\nport=18765\ntiers=31\ntoken=%s\n' \
+         $(python3 -c 'import secrets;print(secrets.token_hex(32))') > $CFG/mcp.conf; chmod 600 $CFG/mcp.conf
+  APPDIR=$WORK/inst HOME=$WORK/home XDG_CONFIG_HOME=$WORK/home/.config XDG_CACHE_HOME=$WORK/home/.cache \
+  XDG_DATA_HOME=$WORK/home/.local/share QT_QPA_PLATFORM=offscreen \
+  LD_LIBRARY_PATH=<the build's folders with .so files> \
+    build/muse/muse4 -R -b dummy -N -I -2 $WORK/project/stemtest.med &     # -R: scan the plugins
+  tests/mcp_smoke_test.py 18765 $(sed -n 's/^token=//p' $CFG/mcp.conf)
+
+With the default (empty) template instead, get_song_info and list_tracks fail for lack of tracks,
+and with -a the transport did not run, so the transport, volume and pan checks failed; the code
+before the marker work failed the same checks there.
+
+
+Known limitations and open points
+---------------------------------
+
+- A range downmix is a little longer than the range: the bounce records whole audio cycles
+  (176640 frames for 176400 with 256-frame cycles). The GUI downmix does the same. Stems are exact.
+- Cancelling in the middle of a rendering stem/mixdown was not caught in a test (freewheel renders
+  the test sections in milliseconds); cancelling before the first job was. It runs the same code as
+  the progress dialog's Cancel button.
+- MarkerMixdown and StemExport got begin()/report()/cancel()/finished() for the server. The GUI's
+  stems path is covered by tests/stem_export/run.sh; the GUI's "one downmix per marker" path was not
+  run after that change and is worth one manual try.
+- Audio file import is not implemented (see Gaps).
+- Marker ids (list_markers) are valid until MusE is closed.
+
+
+Gaps: GUI functions without an MCP tool
+---------------------------------------
+
+From the menus of the main window, arranger, track list, mixer strips and the editors (piano roll,
+drum editor, wave editor, list editor, master track, marker window). Fill in the priority column.
+"Reuse" names existing code that a tool could call, so that it behaves like the GUI. The numbers
+are those of the first review; the items done since are in "Done since the review" below.
+
+Missing:     not possible through MCP at all
+Partly:      readable, or some of it possible
+
+ #  Area / function                        State    Tier       Reuse                                   Priority
+--  -------------------------------------  -------  ---------  --------------------------------------  --------
+    AUTOMATION
+ 1  Read automation points of a parameter  Missing  read       CtrlList of AudioTrack::controller()
+ 2  Add / move / delete automation points  Missing  edit       UndoOp AddAudioCtrlVal, DeleteAudioCtrlVal,
+                                                               ModifyAudioCtrlVal(List)
+ 4  Clear automation, take snapshot        Missing  edit       MusE::clearAutomation(),
+                                                               takeAutomationSnapshot()
+    SYNTHS
+36  Synth parameters                       Missing  control    synth's SynthIF controls (set_plugin_param
+                                                               only reaches effect slots)
+37  Midi port / soft synth setup           Missing  edit       Midi Ports/Soft Synths dialog code
+    WAVE EDITING
+40  Normalize, fade in/out, reverse,       Missing  edit       waveedit/wavecanvas.cpp
+    mute selection, wave offset                                (normalizeSelection() etc.)
+41  Render downmix to a wave track         Missing  dangerous  "Render Downmix to Selected Wave Track"
+    FILES
+42  Import audio file                      Missing  dangerous  MusE import audio action
+43  Import midi file / part                Missing  dangerous  MusE::importMidi(), importPart()
+44  Export midi file                       Missing  dangerous  MusE::exportMidi()
+45  New / open song, save as, templates    Missing  dangerous  (would replace the song the client
+                                                               works on; probably leave out)
+46  Project description                    Missing  edit       Edit Project Description dialog
+    TRANSPORT
+47  Punch in / out                         Missing  control    transport punch actions
+48  Panic (all notes off)                  Missing  control    MusE panic action
+49  Metronome settings (beyond on/off)     Missing  control    metronome settings
+50  Rewind on stop                         Missing  control    (a setting)
+
+Left out on purpose: view and application things (follow mode, fullscreen, docks, colors of the
+GUI, opening editor windows, plugin and synth GUIs, global settings, shortcuts, midi sync setup,
+appearance, help).
+
+Suggested order (my view, by what an assistant working in a song needs most):
+  1. Automation points (1, 2, 4)
+  2. File import/export (42-44)
+
+
+Done since the review
+---------------------
+
+ #  Area / function                        Tier       Tool
+--  -------------------------------------  ---------  ------------------------------------------------
+    AUTOMATION
+ 3  Automation mode (off/read/touch/       control    set_automation_type
+    latch/write)
+    PARTS (arranger)
+ 5  Change part length                     edit       resize_part
+ 6  Change part start (left edge)          edit       resize_part
+ 7  Rename part                            edit       rename_part
+ 8  Mute part                              control    set_part_mute
+ 9  Split part at a position               edit       split_part
+10  Glue / super glue parts                edit       glue_parts
+11  Copy, duplicate, clone, de-clone       edit       copy_part, declone_part (no clipboard paste:
+                                                      copy_part names the target)
+12  Wave part volume and fades             edit       set_wave_part_volume
+13  Part color                             control    set_part_color (by name or index)
+14  Shrink / expand parts to events,       edit       shrink_parts, expand_parts, purge_hidden_events
+    purge hidden events                               (functions.cpp versions for given parts)
+15  Global cut / insert / split            dangerous  global_cut, global_insert (between the locators);
+                                           edit       global_split (at a tick); all for all tracks or
+                                                      a list (structure.cpp takes a track set now)
+    MIDI
+16  Quantize                               edit       quantize_notes
+17  Transpose                              edit       transpose_notes
+18  Velocity, crescendo                    edit       change_note_velocity, crescendo
+19  Note length, legato, delete overlaps   edit       change_note_length, set_note_length, legato,
+                                                      delete_overlaps (and move_notes)
+20  Controllers (CC), pitch bend,          read/edit  get_midi_events, add_midi_events,
+    program change events in parts                    delete_midi_events
+21  Sysex and meta events (list editor)    read/edit  the same tools
+22  Midi track settings: transpose,        control    set_midi_track_properties; the strip's
+    velocity, delay, length, compression              controllers: set_midi_controller
+23  Convert midi <-> drum track            edit       convert_midi_track
+    TEMPO / SIGNATURE / KEY
+38  Delete or move tempo / signature       edit       delete_tempo_map_entry, move_tempo_map_entry
+    changes
+39  Key signatures                         read/edit  get_tempo_map lists them; set_key, and the two
+                                                      tools above
+    MIXER / AUDIO TRACKS
+24  Aux send levels                        control    set_aux_send
+25  Gain, prefader                         control    set_track_gain, set_track_prefader
+26  Track on/off                           control    set_track_off
+27  Input monitor                          control    set_track_monitor
+28  Mono / stereo                          control    set_track_channels
+29  Move / swap plugins between slots      edit       move_plugin
+30  Save / load mixer configuration        dangerous  save_mixer_config, load_mixer_config
+    TRACKS
+31  Duplicate track                        edit       duplicate_track (Song::duplicateTracks() for given
+                                                      tracks, without the dialog)
+32  Reorder tracks (up/down/top/bottom)    edit       move_tracks (Song::moveTracks(), dragMoveTracks()
+                                                      for given tracks)
+33  Freeze / unfreeze track                dangerous  freeze_track (followed with get_export_status),
+                                           edit       unfreeze_track
+34  Fold / unfold folder                   control    set_folder_folded
+35  Track color, comment                   control    set_track_color, set_track_comment
+    Show / hide tracks by type             control    set_track_type_visible (MusE has no per-track hiding)
+    Show / hide View menu windows          control    show_window
+    Save a new song (Save As)              dangerous  save_song_as (in the projects folder)
+    Play and stop at a position            control    transport with stop_at_* (Audio::setStopAtFrame());
+                                                      get_transport has the engine's exact engineFrame
