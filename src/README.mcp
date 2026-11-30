@@ -29,7 +29,7 @@ Code:
   AGENTS.md                           short description for coding agents
 
 
-The tools (116)
+The tools (119)
 --------------
 
 Read (always on):
@@ -77,7 +77,9 @@ Edit (undoable unless the GUI's own action is not):
   add_midi_notes, modify_midi_notes, delete_midi_notes, add_plugin, save_plugin_preset,
   load_plugin_preset, move_plugin (also to another track), add_route, remove_route (not undoable, like in the GUI), set_tempo,
   set_time_signature, set_tempo_map_enabled (not undoable), set_midi_track_output (not undoable),
-  add_marker, modify_marker, delete_marker, undo, redo
+  set_key, delete_tempo_map_entry, move_tempo_map_entry (tempo, signature or key changes; not the
+  one at the start, as in the master track's list), add_marker, modify_marker, delete_marker, undo,
+  redo
 
 Dangerous:
   delete_track, delete_part, remove_plugin, save_song, save_song_as, export_mixdown, export_stems,
@@ -192,10 +194,6 @@ Partly:      readable, or some of it possible
 36  Synth parameters                       Missing  control    synth's SynthIF controls (set_plugin_param
                                                                only reaches effect slots)
 37  Midi port / soft synth setup           Missing  edit       Midi Ports/Soft Synths dialog code
-    TEMPO / SIGNATURE / KEY
-38  Delete or move tempo / signature       Missing  edit       UndoOp DeleteTempo, DeleteSig
-    changes (only adding is possible)
-39  Key signatures                         Missing  read/edit  UndoOp AddKey, DeleteKey, ModifyKey
     WAVE EDITING
 40  Normalize, fade in/out, reverse,       Missing  edit       waveedit/wavecanvas.cpp
     mute selection, wave offset                                (normalizeSelection() etc.)
@@ -220,7 +218,6 @@ appearance, help).
 Suggested order (my view, by what an assistant working in a song needs most):
   1. Automation points (1, 2, 4)
   2. File import/export (42-44)
-  3. Tempo, signature and key map (38-39)
 
 
 Done since the review
@@ -259,6 +256,11 @@ Done since the review
 22  Midi track settings: transpose,        control    set_midi_track_properties; the strip's
     velocity, delay, length, compression              controllers: set_midi_controller
 23  Convert midi <-> drum track            edit       convert_midi_track
+    TEMPO / SIGNATURE / KEY
+38  Delete or move tempo / signature       edit       delete_tempo_map_entry, move_tempo_map_entry
+    changes
+39  Key signatures                         read/edit  get_tempo_map lists them; set_key, and the two
+                                                      tools above
     MIXER / AUDIO TRACKS
 24  Aux send levels                        control    set_aux_send
 25  Gain, prefader                         control    set_track_gain, set_track_prefader

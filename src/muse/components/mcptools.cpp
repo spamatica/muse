@@ -58,6 +58,7 @@
 #include "sig.h"
 #include "song.h"
 #include "tempo.h"
+#include "keyevent.h"
 #include "undo.h"
 #include "xml.h"
 #include "track.h"
@@ -1908,8 +1909,8 @@ void registerMcpTools(McpServer& server)
   {
     McpTool t;
     t.name = "get_tempo_map";
-    t.description = QObject::tr("The tempo and time signature changes of the song. If the tempo map is off, the song has one "
-                                "static tempo (see set_tempo_map_enabled).");
+    t.description = QObject::tr("The tempo, time signature and key changes of the song. If the tempo map is off, the song "
+                                "has one static tempo (see set_tempo_map_enabled).");
     t.inputSchema = schema();
     t.handler = [](const QJsonObject&, McpDone done) {
       QJsonObject o;
@@ -1944,6 +1945,15 @@ void registerMcpTools(McpServer& server)
         sigs.push_back(e);
       }
       o["timeSignatures"] = sigs;
+      QJsonArray keys;
+      for(ciKeyEvent i = MusEGlobal::keymap.begin(); i != MusEGlobal::keymap.end(); ++i)
+      {
+        QJsonObject e = positionJson(i->second.tick);
+        e["key"] = i->second.keyString();
+        e["minor"] = i->second.minor;
+        keys.push_back(e);
+      }
+      o["keys"] = keys;
       o["ticksPerQuarterNote"] = MusEGlobal::config.division;
       done(o, QString());
     };
@@ -4391,6 +4401,235 @@ void registerMcpTools(McpServer& server)
       done(o, QString());
     };
     server.addTool(t);
+  }
+
+  //---------------------------------------------------------
+  //   set_key / delete_tempo_map_entry / move_tempo_map_entry
+  //---------------------------------------------------------
+  {
+    QJsonArray names;
+    for(const QString& k : KeyEvent::keyStrs)
+      names.push_back(k);
+    QJsonObject key = prop("string", QObject::tr("The key, as the master track's key list names it (sharps or flats "
+                                                 "decides how notes are spelled in the score)."));
+    key["enum"] = names;
+    QJsonObject props = positionProps(QObject::tr("The position"));
+    props["key"] = key;
+    McpTool t = controlTool("set_key",
+      QObject::tr("Sets the key (signature) from a position on (tick, or bar and beat; the start of the song if left "
+                  "out), like the key list of the master track. A key change at that tick is replaced. Undoable. "
+                  "get_tempo_map lists the key changes."),
+      schema(props, {"key"}), McpTierEdit);
+    t.handler = [](const QJsonObject& args, McpDone done) {
+      const QString name = args.value("key").toString();
+      if(!KeyEvent::keyStrs.contains(name))
+      {
+        done(QJsonObject(), QObject::tr("Unknown key \"%1\". The keys are: %2.").arg(name, KeyEvent::keyStrs.join(", ")));
+        return;
+      }
+      unsigned tick = 0;
+      QString error;
+      if(hasPosition(args) && !tickFromPosition(args, tick, error))
+      {
+        done(QJsonObject(), error);
+        return;
+      }
+      const KeyEvent k = KeyEvent::stringToKey(name);
+      const KeyList& kl = MusEGlobal::keymap;
+      const KeyEvent* old = nullptr;
+      for(ciKeyEvent i = kl.begin(); i != kl.end(); ++i)
+        if(i->second.tick == tick)
+          old = &i->second;
+      Song* s = MusEGlobal::song;
+      if(old)
+      {
+        // As the key list of the master track does: delete and add, one undo step.
+        const key_enum ok = old->key;
+        const bool om = old->minor;
+        s->startUndo();
+        s->applyOperation(UndoOp(UndoOp::DeleteKey, int(tick), int(ok), int(om)), Song::OperationUndoable);
+        s->applyOperation(UndoOp(UndoOp::AddKey, int(tick), int(k.key), int(k.minor)), Song::OperationUndoable);
+        s->endUndo(SC_KEY);
+      }
+      else
+        s->applyOperation(UndoOp(UndoOp::AddKey, int(tick), int(k.key), int(k.minor)));
+      QJsonObject o = positionJson(tick);
+      o["key"] = KeyEvent::keyToString(k.key, k.minor);
+      done(o, QString());
+    };
+    server.addTool(t);
+  }
+  {
+    QJsonObject kind = prop("string", QObject::tr("tempo, signature or key."));
+    kind["enum"] = QJsonArray{"tempo", "signature", "key"};
+    struct Entry { bool found = false; unsigned tick = 0; int a = 0, b = 0; };
+    // The entry of the kind that starts at the tick. a, b: tempo; numerator, denominator; key, minor.
+    auto findEntry = [](const QString& kind, unsigned tick) {
+      Entry e;
+      if(kind == "tempo")
+      {
+        for(ciTEvent i = MusEGlobal::tempomap.begin(); i != MusEGlobal::tempomap.end(); ++i)
+          if(i->second->tick == tick)
+          {
+            e.found = true;
+            e.a = i->second->tempo;
+          }
+      }
+      else if(kind == "signature")
+      {
+        for(ciSigEvent i = MusEGlobal::sigmap.begin(); i != MusEGlobal::sigmap.end(); ++i)
+          if(i->second->tick == tick)
+          {
+            e.found = true;
+            e.a = i->second->sig.z;
+            e.b = i->second->sig.n;
+          }
+      }
+      else
+      {
+        for(ciKeyEvent i = MusEGlobal::keymap.begin(); i != MusEGlobal::keymap.end(); ++i)
+          if(i->second.tick == tick)
+          {
+            e.found = true;
+            e.a = i->second.key;
+            e.b = i->second.minor;
+          }
+      }
+      e.tick = tick;
+      return e;
+    };
+    // Checks the kind and the entry at args["tick"]. Sets error if it can not be changed.
+    auto entryFromArgs = [findEntry](const QJsonObject& args, QString& kindOut, Entry& e, QString& error) {
+      kindOut = args.value("kind").toString();
+      if(kindOut != "tempo" && kindOut != "signature" && kindOut != "key")
+      {
+        error = QObject::tr("kind must be tempo, signature or key.");
+        return false;
+      }
+      if(kindOut == "tempo" && !MusEGlobal::tempomap.masterFlag())
+      {
+        error = QObject::tr("The tempo map is off, there is one static tempo. Use set_tempo, or set_tempo_map_enabled first.");
+        return false;
+      }
+      if(!args.value("tick").isDouble())
+      {
+        error = QObject::tr("tick is needed: the start of the entry, from get_tempo_map.");
+        return false;
+      }
+      const unsigned tick = unsigned(qMax(0.0, args.value("tick").toDouble()));
+      if(tick == 0)
+      {
+        error = QObject::tr("The %1 at the start of the song can not be deleted or moved, only changed.").arg(kindOut);
+        return false;
+      }
+      e = findEntry(kindOut, tick);
+      if(!e.found)
+      {
+        error = QObject::tr("There is no %1 change at tick %2 (see get_tempo_map).").arg(kindOut).arg(tick);
+        return false;
+      }
+      return true;
+    };
+    auto delOp = [](const QString& kind, const Entry& e) {
+      return kind == "tempo" ? UndoOp(UndoOp::DeleteTempo, int(e.tick), e.a)
+           : kind == "signature" ? UndoOp(UndoOp::DeleteSig, int(e.tick), e.a, e.b)
+           : UndoOp(UndoOp::DeleteKey, int(e.tick), e.a, e.b);
+    };
+    auto addOp = [](const QString& kind, const Entry& e, unsigned tick) {
+      return kind == "tempo" ? UndoOp(UndoOp::AddTempo, int(tick), e.a)
+           : kind == "signature" ? UndoOp(UndoOp::AddSig, int(tick), e.a, e.b)
+           : UndoOp(UndoOp::AddKey, int(tick), e.a, e.b);
+    };
+    auto change = [](const QString& kind) {
+      return kind == "tempo" ? SC_TEMPO : kind == "signature" ? SC_SIG : SC_KEY;
+    };
+    {
+      McpTool t = controlTool("delete_tempo_map_entry",
+        QObject::tr("Deletes a tempo, time signature or key change, like deleting it in the master track's list. The "
+                    "one at the start of the song can not be deleted. Undoable."),
+        schema({{"kind", kind}, {"tick", prop("integer", QObject::tr("Its start tick, from get_tempo_map."))}},
+               {"kind", "tick"}),
+        McpTierEdit);
+      t.handler = [entryFromArgs, delOp](const QJsonObject& args, McpDone done) {
+        QString kind, error;
+        Entry e;
+        if(!entryFromArgs(args, kind, e, error))
+        {
+          done(QJsonObject(), error);
+          return;
+        }
+        MusEGlobal::song->applyOperation(delOp(kind, e));
+        QJsonObject o;
+        o["deleted"] = kind;
+        o["tick"] = double(e.tick);
+        done(o, QString());
+      };
+      server.addTool(t);
+    }
+    {
+      QJsonObject props;
+      props["kind"] = kind;
+      props["tick"] = prop("integer", QObject::tr("Its start tick now, from get_tempo_map."));
+      props["new_tick"] = prop("integer", QObject::tr("The new position in ticks (or give bar and beat)."));
+      props["bar"] = prop("integer", QObject::tr("Or the new position as a bar number, the first bar is 1."));
+      props["beat"] = prop("integer", QObject::tr("Beat in the bar, the first beat is 1. 1 if left out."));
+      McpTool t = controlTool("move_tempo_map_entry",
+        QObject::tr("Moves a tempo, time signature or key change to a new position (new_tick, or bar and beat), like "
+                    "changing its position in the master track's list. A signature goes to the start of a bar, with "
+                    "the bars counted as they are without it (moving a signature changes the bars after it). Not to "
+                    "or from the start of the song, and not onto another change of the same kind. Undoable, one step."),
+        schema(props, {"kind", "tick"}), McpTierEdit);
+      t.handler = [entryFromArgs, findEntry, delOp, addOp, change](const QJsonObject& args, McpDone done) {
+        QString kind, error;
+        Entry e;
+        if(!entryFromArgs(args, kind, e, error))
+        {
+          done(QJsonObject(), error);
+          return;
+        }
+        // The bars are counted as they are without a signature that moves: That is where it goes, and adding it
+        //  puts it at the start of a bar of the list without it.
+        SigList sigs;
+        sigs.copy(MusEGlobal::sigmap);
+        if(kind == "signature")
+          sigs.del(e.tick);
+        unsigned nt = 0;
+        if(args.value("new_tick").isDouble())
+          nt = unsigned(qMax(0.0, args.value("new_tick").toDouble()));
+        else if(args.value("bar").isDouble())
+          nt = sigs.bar2tick(qMax(1, args.value("bar").toInt()) - 1, qMax(1, args.value("beat").toInt(1)) - 1, 0);
+        else
+        {
+          done(QJsonObject(), QObject::tr("Give new_tick, or bar (and beat)."));
+          return;
+        }
+        if(kind == "signature")
+          nt = sigs.raster1(nt, 0);
+        if(nt == 0)
+        {
+          done(QJsonObject(), QObject::tr("Nothing can be moved to the start of the song."));
+          return;
+        }
+        if(nt != e.tick)
+        {
+          if(findEntry(kind, nt).found)
+          {
+            done(QJsonObject(), QObject::tr("There is already a %1 change at tick %2.").arg(kind).arg(nt));
+            return;
+          }
+          // As the master track's list does: delete and add, one undo step.
+          Song* s = MusEGlobal::song;
+          s->startUndo();
+          s->applyOperation(delOp(kind, e), Song::OperationUndoable);
+          s->applyOperation(addOp(kind, e, nt), Song::OperationUndoable);
+          s->endUndo(change(kind));
+        }
+        QJsonObject o = positionJson(nt);
+        o["moved"] = kind;
+        done(o, QString());
+      };
+      server.addTool(t);
+    }
   }
 
   //---------------------------------------------------------

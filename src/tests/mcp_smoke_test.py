@@ -136,7 +136,8 @@ EDIT_TOOLS = {"add_track", "rename_track", "add_midi_part", "add_midi_notes", "m
               "move_plugin", "shrink_parts", "expand_parts", "purge_hidden_events", "global_split",
               "duplicate_track", "move_tracks", "unfreeze_track", "quantize_notes", "transpose_notes",
               "change_note_velocity", "crescendo", "change_note_length", "set_note_length", "legato",
-              "delete_overlaps", "move_notes", "add_midi_events", "delete_midi_events", "convert_midi_track"}
+              "delete_overlaps", "move_notes", "add_midi_events", "delete_midi_events", "convert_midi_track",
+              "set_key", "delete_tempo_map_entry", "move_tempo_map_entry"}
 DANGEROUS_TOOLS = {"delete_track", "delete_part", "remove_plugin", "save_song", "save_song_as", "export_mixdown", "export_stems",
                    "save_mixer_config", "load_mixer_config",
                    "global_cut", "global_insert", "freeze_track"}
@@ -800,6 +801,56 @@ if has_edit:
     ok("undo")
     tm6 = result("get_tempo_map")[0]
     check(len(tm6["timeSignatures"]) == len(tm0["timeSignatures"]), "undo removes the time signature change")
+
+    # Keys, and deleting and moving tempo map entries, far after anything a song has (bars 201-203).
+    check(isinstance(tm0.get("keys"), list) and tm0["keys"] and tm0["keys"][0]["tick"] == 0,
+          "get_tempo_map has the keys, with one at the start")
+    r = ok("set_key", {"key": "G", "bar": 201})
+    kt = r["tick"] if r else 0
+    keys = lambda: [(k["tick"], k["key"]) for k in result("get_tempo_map")[0]["keys"]]
+    check(r is not None and (kt, "G") in keys(), "set_key")
+    r = ok("set_key", {"key": "Em", "tick": kt})
+    check(r is not None and [k for k in keys() if k[0] == kt] == [(kt, "Em")], "set_key at the same tick replaces it")
+    ok("undo")
+    check([k for k in keys() if k[0] == kt] == [(kt, "G")], "undo of the replaced key")
+    check(fails("set_key", {"key": "H minor"}), "an unknown key is refused")
+    r = ok("move_tempo_map_entry", {"kind": "key", "tick": kt, "bar": 202})
+    check(r is not None and r["bar"] == 202 and not [k for k in keys() if k[0] == kt], "move_tempo_map_entry (key)")
+    kt2 = r["tick"] if r else 0
+    r = ok("delete_tempo_map_entry", {"kind": "key", "tick": kt2})
+    check(r is not None and not [k for k in keys() if k[0] == kt2], "delete_tempo_map_entry (key)")
+    check(fails("delete_tempo_map_entry", {"kind": "key", "tick": 0}), "the key at the start can not be deleted")
+    check(fails("delete_tempo_map_entry", {"kind": "key", "tick": kt2}), "deleting a key that is not there is refused")
+    check(len(keys()) == len(tm0["keys"]), "the key list is as it was")
+
+    ok("set_time_signature", {"numerator": 3, "denominator": 4, "bar": 201})
+    sigs = lambda: [x["tick"] for x in result("get_tempo_map")[0]["timeSignatures"]]
+    st = [t for t in sigs() if t not in [x["tick"] for x in tm0["timeSignatures"]]]
+    check(len(st) == 1, "a signature change at bar 201")
+    if st:
+        r = ok("move_tempo_map_entry", {"kind": "signature", "tick": st[0], "bar": 203, "beat": 2})
+        check(r is not None and r["beat"] == 1 and r["bar"] == 203, "move_tempo_map_entry: a signature goes to the start of a bar")
+        check(fails("move_tempo_map_entry", {"kind": "signature", "tick": r["tick"] if r else 0, "new_tick": 0}),
+              "moving to the start of the song is refused")
+        ok("delete_tempo_map_entry", {"kind": "signature", "tick": r["tick"] if r else 0})
+        check(len(sigs()) == len(tm0["timeSignatures"]), "delete_tempo_map_entry (signature)")
+
+    if not tm0["tempoMapEnabled"]:
+        check(fails("delete_tempo_map_entry", {"kind": "tempo", "tick": 1}), "tempo entries need the tempo map")
+        ok("set_tempo_map_enabled", {"enabled": True})
+    r = ok("set_tempo", {"bpm": 133, "bar": 201})
+    tt = r["tick"] if r else 0
+    tempos = lambda: [x["tick"] for x in result("get_tempo_map")[0]["tempos"]]
+    r = ok("move_tempo_map_entry", {"kind": "tempo", "tick": tt, "bar": 202})
+    check(r is not None and r["tick"] in tempos() and tt not in tempos(), "move_tempo_map_entry (tempo)")
+    ok("undo")
+    check(tt in tempos(), "undo of the move is one step")
+    ok("delete_tempo_map_entry", {"kind": "tempo", "tick": tt})
+    check(tt not in tempos(), "delete_tempo_map_entry (tempo)")
+    ok("set_tempo_map_enabled", {"enabled": tm0["tempoMapEnabled"]})
+    tm7 = result("get_tempo_map")[0]
+    check(len(tm7["tempos"]) == len(tm0["tempos"]) and tm7["tempoMapEnabled"] == tm0["tempoMapEnabled"],
+          "the tempo map is as it was")
 
     # Markers. Every change is undone again, so the song's markers are as they were.
     def markers():
