@@ -1,14 +1,16 @@
 name: Compatibility build
 
-on: 
-  push:
-    branches:
-      - master
-env: 
+on:
+  workflow_dispatch:
+
+env:
   BUILD_TYPE: Release
   CFLAGS: "-march=x86-64 -mtune=generic"
   CXXFLAGS: "-march=x86-64 -mtune=generic"
   
+permissions:
+  contents: write
+
 jobs:
   compat:
     # Not ubuntu-latest: Ubuntu 26.04 has lilv 0.26.2, which crashes in lilv_plugin_get_uis()

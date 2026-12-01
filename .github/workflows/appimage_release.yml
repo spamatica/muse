@@ -17,6 +17,9 @@ env:
   BUILD_TYPE: Release
   TAG: ${{ github.event.inputs.tag }}
 
+permissions:
+  contents: write
+
 jobs:
   release:
     # Not ubuntu-latest: Ubuntu 26.04 has lilv 0.26.2, which crashes in lilv_plugin_get_uis()

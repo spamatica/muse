@@ -8,6 +8,9 @@ on:
 env: 
   BUILD_TYPE: Release
 
+permissions:
+  contents: write
+
 jobs:
   latest:
     # Not ubuntu-latest: Ubuntu 26.04 has lilv 0.26.2, which crashes in lilv_plugin_get_uis()
