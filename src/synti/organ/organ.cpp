@@ -41,12 +41,12 @@
 //  in centibel, shown as -960..0, and transmitted with a bias of 8192 (MusE adds the bias
 //  to controllers with a negative minimum), so 0 dB is received as 8192.
 const SynthCtrl Organ::synthCtrl[] = {
-      { "harm0",     HARM0,          0 },
-      { "harm1",     HARM1,          0 },
-      { "harm2",     HARM2,          0 },
-      { "harm3",     HARM3,          0 },
-      { "harm4",     HARM4,          0 },
-      { "harm5",     HARM5,          0 },
+      { "harm0",     HARM0,       -105 },
+      { "harm1",     HARM1,       -210 },
+      { "harm2",     HARM2,       -136 },
+      { "harm3",     HARM3,       -226 },
+      { "harm4",     HARM4,       -129 },
+      { "harm5",     HARM5,       -210 },
       { "attackLo",  ATTACK_LO,     20 },
       { "decayLo",   DECAY_LO,      20 },
       { "sustainLo", SUSTAIN_LO,     0 },
