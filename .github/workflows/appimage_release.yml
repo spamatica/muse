@@ -48,6 +48,13 @@ jobs:
         
         sudo apt-get install -y lv2-dev libserd-dev libsord-dev libsratom-dev liblilv-dev
 
+    - name: Get VST3 SDK
+      run: |
+        # MIT licensed since 3.8. Only the submodules MusE needs, see src/README.vst3.
+        git clone --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk ${{runner.workspace}}/vst3sdk
+        cd ${{runner.workspace}}/vst3sdk
+        git submodule update --init --depth 1 base cmake pluginterfaces public.sdk
+
     - name: Create Build Environment
       run: cmake -E make_directory ${{runner.workspace}}/build
 
@@ -55,7 +62,8 @@ jobs:
       working-directory: ${{runner.workspace}}/build
       run: |
         REPO_PATH=$GITHUB_WORKSPACE/src     
-        cmake $REPO_PATH -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX=/usr -DMODULES_BUILD_STATIC=ON
+        cmake $REPO_PATH -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX=/usr -DMODULES_BUILD_STATIC=ON \
+          -DENABLE_VST3=ON -DVST3_SDK_PATH=${{runner.workspace}}/vst3sdk
         
     - name: Build
       working-directory: ${{runner.workspace}}/build
@@ -67,6 +75,9 @@ jobs:
       run: |
         make -j3 DESTDIR=appdir install ; find appdir/
         
+        # The VST3 SDK is compiled in statically, ship its license
+        install -D -m 644 ${{runner.workspace}}/vst3sdk/LICENSE.txt appdir/usr/share/doc/muse/LICENSE.vst3sdk.txt
+
         find appdir \( -name "moc_*" -or -name "*.o" -or -name "qrc_*" -or -name "Makefile*" -or -name "*.a" \) -exec rm {} \;
         wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
         wget https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
