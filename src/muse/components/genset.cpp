@@ -146,6 +146,9 @@ GlobalSettingsConfig::GlobalSettingsConfig(QWidget* parent)
 #if !defined(HAVE_RTAUDIO) && !defined(ALSA_SUPPORT) && !defined(PIPEWIRE_SUPPORT)
       deviceAudioBackendComboBox->setDisabled(true);
 #endif
+#ifndef VST_NATIVE_SUPPORT
+      vstParamPollGroupBox->setVisible(false);
+#endif
 
       for (int i = 0; i < MusEGlobal::numAudioSampleRates; i++){
         deviceAudioRate->addItem(QString::number(MusEGlobal::selectableAudioSampleRates[i]),i);
@@ -529,6 +532,9 @@ void GlobalSettingsConfig::updateSettings()
       vstInPlaceCheckBox->setChecked(MusEGlobal::config.vstInPlace);
       audioThreadsSpinBox->setValue(MusEGlobal::config.audioThreads < 2 ? 0 : MusEGlobal::config.audioThreads);
       audioThreadsAutoCheckBox->setChecked(MusEGlobal::config.audioThreadsAuto);
+      vstParamPollNativeComboBox->setCurrentIndex(MusEGlobal::config.vstParamPollNative);
+      vstParamPollBridgedComboBox->setCurrentIndex(MusEGlobal::config.vstParamPollBridged);
+      vstParamPollPeriodSpinBox->setValue(MusEGlobal::config.vstParamPollPeriod);
       revertPluginNativeGUIScalingCheckBox->setChecked(MusEGlobal::config.noPluginScaling);
 //      openMDIWinMaximizedCheckBox->setChecked(MusEGlobal::config.openMDIWinMaximized);
       keepTransportWindowOnTopCheckBox->setChecked(MusEGlobal::config.keepTransportWindowOnTop);
@@ -686,6 +692,9 @@ void GlobalSettingsConfig::apply()
       MusEGlobal::config.useDenormalBias = denormalCheckBox->isChecked();
       MusEGlobal::config.useOutputLimiter = outputLimiterCheckBox->isChecked();
       MusEGlobal::config.vstInPlace  = vstInPlaceCheckBox->isChecked();
+      MusEGlobal::config.vstParamPollNative = vstParamPollNativeComboBox->currentIndex();
+      MusEGlobal::config.vstParamPollBridged = vstParamPollBridgedComboBox->currentIndex();
+      MusEGlobal::config.vstParamPollPeriod = vstParamPollPeriodSpinBox->value();
       MusEGlobal::config.rtcTicks    = rtcResolutions[rtcticks];
       MusEGlobal::config.warnIfBadTiming = warnIfBadTimingCheckBox->isChecked();
       MusEGlobal::config.warnOnFileVersions = warnOnFileVersionsCheckBox->isChecked();

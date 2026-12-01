@@ -447,7 +447,10 @@ GlobalConfigValues config = {
       2,                            // audioAutomationPointRadius
       false,                        // recordOggVorbis
       0.4,                          // recordOggVorbisQuality
-      QString()                     // deviceAudioAlsaDevice (empty means "default")
+      QString(),                    // deviceAudioAlsaDevice (empty means "default")
+      VstParamPollEveryCycle,       // vstParamPollNative
+      VstParamPollReduced,          // vstParamPollBridged
+      250                           // vstParamPollPeriod (ms)
 };
 
 } // namespace MusEGlobal

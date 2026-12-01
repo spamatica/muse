@@ -161,6 +161,10 @@ enum CONF_LV2_UI_BEHAVIOR {
    CONF_LV2_UI_ASK_ALWAYS
 };
 
+// How often the parameters of Linux VST plugins are read to find changes
+//  that the plugin did not report.
+enum VstParamPollMode { VstParamPollEveryCycle = 0, VstParamPollReduced = 1, VstParamPollOff = 2 };
+
 struct GlobalConfigValues {
       QStringList pluginLadspaPathList;
       QStringList pluginDssiPathList;
@@ -471,6 +475,12 @@ struct GlobalConfigValues {
       bool recordOggVorbis;          // Record audio tracks to Ogg/Vorbis instead of float wave files.
       double recordOggVorbisQuality; // Ogg/Vorbis encoding quality, 0.0 (smallest) - 1.0 (best).
       QString deviceAudioAlsaDevice; // The pcm device name for the direct ALSA audio backend. Empty means "default".
+      // VstParamPollMode for native Linux VST plugins.
+      int vstParamPollNative;
+      // VstParamPollMode for bridged plugins (yabridge, LinVst etc.: Windows plugins in Wine).
+      int vstParamPollBridged;
+      // In VstParamPollReduced mode, all parameters are read once in this period (milliseconds).
+      int vstParamPollPeriod;
       };
 
 
