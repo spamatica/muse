@@ -6195,14 +6195,24 @@ void registerMcpTools(McpServer& server)
                                          "soundcard). Default: all but port_inputs and port_outputs, as in the dialog.");
     McpTool t = controlTool("load_mixer_config",
       QObject::tr("Loads a mixer configuration (a .med_mixer_config file or a song file) from the project folder into "
-                  "the audio tracks with the same name and type, like Load Mixer Configuration. Tracks are never "
-                  "created. With dry_run it only reports what would be done. The answer is the report: what was done "
-                  "and every deviation. The plugins and routes are one undo step; faders, prefader and aux sends can "
-                  "not be undone."),
+                  "the audio tracks with the same name and type, like Load Mixer Configuration. With track_map a "
+                  "track of the file goes to another track of the same type here, which is renamed to the name in the "
+                  "file unless rename_mapped is false. With create_missing, group, aux, audio input and audio output "
+                  "tracks that are missing are created (never wave or synth tracks). With dry_run it only reports "
+                  "what would be done (the settings of tracks that would be created are not checked). The answer is "
+                  "the report: what was done and every deviation. Creating and renaming tracks is one undo step, the "
+                  "plugins and routes another; faders, prefader and aux sends can not be undone."),
       schema({{"path", prop("string", QObject::tr("The file, in the project folder."))},
               {"categories", catProp},
               {"tracks", trackListProp(QObject::tr("Only these tracks of the file (by their name in the file). All if "
                                                    "left out."))},
+              {"track_map", prop("object", QObject::tr("Track name in the file -> name of the track here to load it into "
+                                                       "instead of the track of the same name. Same type, each track "
+                                                       "here only once."))},
+              {"rename_mapped", prop("boolean", QObject::tr("Rename the tracks of track_map to the name in the file. "
+                                                            "Default true."))},
+              {"create_missing", prop("boolean", QObject::tr("Create the group, aux, audio input and output tracks "
+                                                             "that have no track here. Default false."))},
               {"dry_run", prop("boolean", QObject::tr("true to only report what would be done."))}}, {"path"}),
       McpTierDangerous);
     t.handler = [](const QJsonObject& args, McpDone done) {
@@ -6250,6 +6260,9 @@ void registerMcpTools(McpServer& server)
       QStringList only;
       for(const QJsonValue& v : args.value("tracks").toArray())
         only << v.toString();
+      const QJsonObject trackMap = args.value("track_map").toObject();
+      const bool renameMapped = args.contains("rename_mapped") ? args.value("rename_mapped").toBool() : true;
+      const bool createMissing = args.value("create_missing").toBool();
       std::vector<MixerImportChoice> choices;
       QJsonArray unmatched;
       for(size_t i = 0; i < snap.tracks.size(); ++i)
@@ -6260,8 +6273,23 @@ void registerMcpTools(McpServer& server)
         MixerImportChoice c;
         c.source = int(i);
         c.target = MixerSnapshot::findTarget(tc);
+        if(trackMap.contains(tc.name))
+        {
+          const QString other = trackMap.value(tc.name).toString();
+          Track* ot = MusEGlobal::song->findTrack(other);
+          if(!ot || !ot->isAudioTrack() || ot->type() != tc.type)
+          {
+            done(QJsonObject(), QObject::tr("track_map: \"%1\" is not an audio track of the type of \"%2\".")
+                                  .arg(other, tc.name));
+            return;
+          }
+          c.target = static_cast<AudioTrack*>(ot);
+          c.rename = renameMapped;
+        }
+        else if(!c.target && createMissing && MixerSnapshot::canCreate(tc.type))
+          c.createNew = true;
         c.categories = categories;
-        if(!c.target)
+        if(!c.target && !c.createNew)
           unmatched.push_back(tc.name);
         choices.push_back(c);
       }

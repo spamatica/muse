@@ -5,7 +5,9 @@
 //  mixerconfig.h
 //  Saving the mixer settings of the audio tracks to a file, and importing them into another song.
 //  The settings are: faders and pans, mute/solo/off, prefader, aux sends, the effect plugins with their
-//  settings, and the routing. Tracks are matched by name and type. No tracks are created.
+//  settings, and the routing. Tracks are matched by name and type, or the caller picks another track of the
+//  same type for a track of the file, which can then be renamed to the name in the file. Missing group, aux,
+//  audio input and audio output tracks can be created. Wave tracks (no wave data) and synth tracks are not.
 //  The file can be a mixer configuration file (*.med_mixer_config), or a song file, which has the same
 //  information.
 //
@@ -99,7 +101,9 @@ struct MixerTrackConfig
 struct MixerImportChoice
 {
   int source = -1;                      // Index into MixerSnapshot::tracks.
-  AudioTrack* target = nullptr;         // Null: Do not import.
+  AudioTrack* target = nullptr;         // Null: Do not import (or create a track, if createNew).
+  bool createNew = false;               // With no target: Create a track with the name of the file's track. Only if canCreate().
+  bool rename = false;                  // With a target of another name: Rename it to the name of the file's track.
   unsigned categories = 0;              // MixerCategory bits.
   std::vector<bool> plugins;            // Which of the plugins of the source, if MixerPlugins. Empty means all.
 };
@@ -141,7 +145,12 @@ class MixerSnapshot
     // The track of the current song with the name and type of the track in the file, or null.
     static AudioTrack* findTarget(const MixerTrackConfig& config);
 
+    // Can a missing track of this type be created? Group, aux, audio input and audio output tracks.
+    static bool canCreate(Track::TrackType type);
+
     // Imports into the current song, or only finds out what could be imported, if dryRun.
+    // Tracks to create and to rename are done first, as one undo step, then the rest.
+    // With dryRun, the settings of tracks that would be created are not checked.
     // Everything that can be undone is one undo step. Setting faders, prefader and aux sends can not be undone.
     void apply(const std::vector<MixerImportChoice>& choices, bool dryRun, MixerImportReport& report) const;
 };

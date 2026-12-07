@@ -3121,6 +3121,7 @@ UndoOp::UndoOp(UndoOp::UndoType type_, bool noUndo)
 UndoOp::UndoOp(UndoOp::UndoType type_, const Route& route_from_, const Route& route_to_, bool noUndo)
       {
       assert(type_ == AddRoute || type_ == DeleteRoute);
+      type = type_;
       _noUndo = noUndo;
       routeFrom = new Route(route_from_);
       routeTo = new Route(route_to_);

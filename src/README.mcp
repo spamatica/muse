@@ -83,7 +83,8 @@ Edit (undoable unless the GUI's own action is not):
 
 Dangerous:
   delete_track, delete_part, remove_plugin, save_song, save_song_as, export_mixdown, export_stems,
-  save_mixer_config, load_mixer_config (with dry_run and the import report),
+  save_mixer_config, load_mixer_config (with dry_run and the import report; track_map and
+  rename_mapped load into other tracks, create_missing creates group/aux/input/output tracks),
   global_cut, global_insert (between the locators; they also move the tempo, signature, key and
   markers, and are two undo steps, as in the GUI), freeze_track
 

@@ -20,6 +20,8 @@
 
 #include "mixerconfig.h"
 
+class QCheckBox;
+class QComboBox;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -43,7 +45,7 @@ class MixerImportDialog : public QDialog
       struct Row
       {
         QTreeWidgetItem* item = nullptr;
-        MusECore::AudioTrack* target = nullptr;
+        QComboBox* combo = nullptr;   // Which track here the track of the file goes to: A track, create one, or skip.
         std::vector<QTreeWidgetItem*> categories;   // In the order of _catBits.
         std::vector<QTreeWidgetItem*> plugins;
       };
@@ -51,6 +53,13 @@ class MixerImportDialog : public QDialog
 
       bool _portOn[2] = { false, false };   // Input routing, output routing from the soundcard checkboxes.
       bool _updatingChecks = false;
+      QCheckBox* _renameBox = nullptr;
+      QCheckBox* _createBox = nullptr;
+      // The target in the combo box of the row: A track, or null. createNew says if it is to be created.
+      static MusECore::AudioTrack* comboTarget(const Row& r);
+      static bool comboCreates(const Row& r);
+      void fillCombo(Row& r, const MusECore::MixerTrackConfig& t, MusECore::AudioTrack* match);
+      void targetChanged(Row& r);
       void setAll(bool on);
       // Sets the soundcard routing items of all tracks as the soundcard checkboxes say.
       void applyPortStates();

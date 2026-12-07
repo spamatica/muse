@@ -1409,6 +1409,31 @@ if has_danger:
         check(fails("load_mixer_config", {"path": "../" + exp_rel + "/mixer.med_mixer_config"}),
               "load_mixer_config outside the project is refused")
         check(fails("load_mixer_config", {"path": exp_rel + "/missing.med_mixer_config"}), "load_mixer_config of a missing file is refused")
+        # Missing tracks are created, and a track can be loaded into another one, which is renamed.
+        def names():
+            lt = ok("list_tracks")
+            return [t["name"] for t in lt["tracks"]] if lt else []
+        if ok("add_track", {"type": "audio_group", "name": "SmokeMixGrp"}) is not None:
+            mx = exp_rel + "/mixer_create"
+            ok("save_mixer_config", {"path": mx, "overwrite": True})
+            ok("delete_track", {"track": "SmokeMixGrp"})
+            r = ok("load_mixer_config", {"path": mx + ".med_mixer_config", "tracks": ["SmokeMixGrp"], "dry_run": True,
+                                         "create_missing": True})
+            check(r is not None and r["deviations"] == 0 and "SmokeMixGrp" not in names(), "load_mixer_config dry run creates nothing")
+            r = ok("load_mixer_config", {"path": mx + ".med_mixer_config", "tracks": ["SmokeMixGrp"]})
+            check(r is not None and "SmokeMixGrp" not in names() and r["unmatchedTracks"] == ["SmokeMixGrp"],
+                  "load_mixer_config does not create tracks by default")
+            r = ok("load_mixer_config", {"path": mx + ".med_mixer_config", "tracks": ["SmokeMixGrp"], "create_missing": True})
+            check(r is not None and r["deviations"] == 0 and "SmokeMixGrp" in names(), "load_mixer_config create_missing")
+            ok("delete_track", {"track": "SmokeMixGrp"})
+            if ok("add_track", {"type": "audio_group", "name": "SmokeMixOther"}) is not None:
+                r = ok("load_mixer_config", {"path": mx + ".med_mixer_config", "tracks": ["SmokeMixGrp"],
+                                             "track_map": {"SmokeMixGrp": "SmokeMixOther"}})
+                n = names()
+                check(r is not None and "SmokeMixGrp" in n and "SmokeMixOther" not in n, "load_mixer_config track_map renames the track")
+                check(fails("load_mixer_config", {"path": mx + ".med_mixer_config", "track_map": {"SmokeMixGrp": "nonexistent"}}),
+                      "load_mixer_config track_map to a missing track is refused")
+                ok("delete_track", {"track": "SmokeMixGrp"})
     elif err and "project folder" in json.dumps(err):
         print("      the song has not been saved, the mixer configuration tests are skipped")
     else:

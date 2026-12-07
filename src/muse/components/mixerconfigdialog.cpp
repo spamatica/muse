@@ -13,6 +13,7 @@
 #include "mixerconfigdialog.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -113,7 +114,7 @@ void loadMixerConfiguration(QWidget* parent)
   // How well does the file fit this song? Find out before bothering the user with the choices.
   {
     std::vector<MusECore::MixerImportChoice> all;
-    int withContent = 0;
+    int withContent = 0, creatable = 0;
     for(size_t i = 0; i < snap.tracks.size(); ++i)
     {
       if(snap.tracks[i].categories() == 0)
@@ -123,29 +124,38 @@ void loadMixerConfiguration(QWidget* parent)
       c.source = int(i);
       c.target = MusECore::MixerSnapshot::findTarget(snap.tracks[i]);
       c.categories = MusECore::MixerAllCategories;
+      if(!c.target && MusECore::MixerSnapshot::canCreate(snap.tracks[i].type))
+        ++creatable;
       all.push_back(c);
     }
     MusECore::MixerImportReport probe;
     snap.apply(all, true, probe);
-    QString problem;
+    // Tracks can also be chosen by hand, or created, in the dialog.
+    bool anyOfType = false;
+    for(const MusECore::MixerTrackConfig& t : snap.tracks)
+      if(t.categories() != 0)
+        for(MusECore::ciTrack it = MusEGlobal::song->tracks()->begin(); it != MusEGlobal::song->tracks()->end(); ++it)
+          if((*it)->isAudioTrack() && (*it)->type() == t.type)
+            anyOfType = true;
     if(withContent == 0)
-      problem = QObject::tr("The file has no mixer settings.");
-    else if(probe.tracksMatched == 0)
-      problem = QObject::tr("None of the %1 tracks in the file has a track here with the same name and type.").arg(withContent);
-    else if(probe.tracksMatched * 2 < withContent)
-      problem = QObject::tr("Only %1 of the %2 tracks in the file have a track here with the same name and type.")
-                  .arg(probe.tracksMatched).arg(withContent);
-    if(!problem.isEmpty())
     {
-      if(withContent == 0 || probe.tracksMatched == 0)
-      {
-        QMessageBox::warning(parent, title, problem + "\n" + QObject::tr("There is nothing that can be imported."));
-        return;
-      }
-      if(QMessageBox::question(parent, title, problem + "\n" + QObject::tr("Continue anyway?"),
-                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
-        return;
+      QMessageBox::warning(parent, title, QObject::tr("The file has no mixer settings.\n"
+                                                      "There is nothing that can be imported."));
+      return;
     }
+    if(probe.tracksMatched == 0 && creatable == 0 && !anyOfType)
+    {
+      QMessageBox::warning(parent, title,
+        QObject::tr("None of the %1 tracks in the file has a track here with the same name and type.\n"
+                    "There is nothing that can be imported.").arg(withContent));
+      return;
+    }
+    if(creatable == 0 && probe.tracksMatched > 0 && probe.tracksMatched * 2 < withContent)
+      if(QMessageBox::question(parent, title,
+           QObject::tr("Only %1 of the %2 tracks in the file have a track here with the same name and type.\nContinue anyway?")
+             .arg(probe.tracksMatched).arg(withContent),
+           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        return;
   }
 
   MixerImportDialog dlg(snap, parent);
@@ -200,10 +210,17 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
   setWindowTitle(tr("Load Mixer Configuration"));
   resize(520, 560);
   QVBoxLayout* lay = new QVBoxLayout(this);
-  lay->addWidget(new QLabel(tr("Choose what to import. Tracks are matched by name and type, no tracks are created."), this));
+  lay->addWidget(new QLabel(tr("Choose what to import. Tracks are matched by name and type. Use the list on the right to "
+                               "import to another track of the same type, or to create the track if it is missing "
+                               "(group, aux, audio input and output tracks; wave and synth tracks are not created)."), this));
+  static_cast<QLabel*>(lay->itemAt(0)->widget())->setWordWrap(true);
 
   _tree = new QTreeWidget(this);
-  _tree->setHeaderHidden(true);
+  _tree->setColumnCount(2);
+  _tree->setHeaderLabels(QStringList() << tr("Track in the file") << tr("Import to"));
+  _tree->header()->setStretchLastSection(false);
+  _tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+  _tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   lay->addWidget(_tree, 1);
 
   for(size_t i = 0; i < snapshot.tracks.size(); ++i)
@@ -213,21 +230,15 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
     if(cats == 0)
       continue;
     Row row;
-    row.target = MusECore::MixerSnapshot::findTarget(t);
+    MusECore::AudioTrack* match = MusECore::MixerSnapshot::findTarget(t);
     QTreeWidgetItem* top = new QTreeWidgetItem(_tree);
     row.item = top;
     top->setData(0, Qt::UserRole, int(i));
-    if(!row.target)
-    {
-      top->setText(0, tr("%1 (%2) - no matching track here").arg(t.name, trackTypeName(t.type)));
-      top->setFlags(Qt::ItemIsEnabled);
-      top->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
-      _rows.push_back(row);
-      continue;
-    }
     top->setText(0, QString("%1 (%2)").arg(t.name, trackTypeName(t.type)));
     top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
     top->setCheckState(0, Qt::Checked);
+    fillCombo(row, t, match);
+    _tree->setItemWidget(top, 1, row.combo);
     for(int k = 0; k < numCats; ++k)
     {
       QTreeWidgetItem* ci = nullptr;
@@ -258,8 +269,6 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
   //  also when they are collapsed. Set the initial states now that all items exist.
   for(const Row& r : _rows)
   {
-    if(!r.target)
-      continue;
     for(QTreeWidgetItem* c : r.categories)
       if(c && c->childCount() == 0)
         updateAncestors(c);
@@ -274,6 +283,33 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
       setDescendants(item, item->checkState(0));
     updateAncestors(item);
     _updatingChecks = false;
+  });
+
+  // The rows with no track to import to start unchecked.
+  for(Row& r : _rows)
+    if(!comboTarget(r) && !comboCreates(r))
+      r.item->setCheckState(0, Qt::Unchecked);
+  applyPortStates();
+  for(size_t i = 0; i < _rows.size(); ++i)
+    connect(_rows[i].combo, QOverload<int>::of(&QComboBox::currentIndexChanged), [this, i](int) { targetChanged(_rows[i]); });
+
+  _renameBox = new QCheckBox(tr("Rename a track chosen from the list to the name in the file"), this);
+  _renameBox->setChecked(true);
+  lay->addWidget(_renameBox);
+  _createBox = new QCheckBox(tr("Create the tracks that are missing (so that routes to them can be made)"), this);
+  lay->addWidget(_createBox);
+  connect(_createBox, &QCheckBox::toggled, [this](bool on) {
+    // Only the tracks that have no match here: Those with no choice yet, or that are to be created.
+    for(Row& r : _rows)
+    {
+      const int createIdx = r.combo->findData(-2);
+      if(createIdx < 0 || MusECore::MixerSnapshot::findTarget(_snapshot.tracks[r.item->data(0, Qt::UserRole).toInt()]))
+        continue;
+      if(on && !comboTarget(r))
+        r.combo->setCurrentIndex(createIdx);
+      else if(!on && comboCreates(r))
+        r.combo->setCurrentIndex(r.combo->findData(-1));
+    }
   });
 
   // Whole kinds of tracks, and the soundcard routing, at once.
@@ -292,8 +328,7 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
         if(_snapshot.tracks[r.item->data(0, Qt::UserRole).toInt()].type == tt)
         {
           r.item->setHidden(!on);
-          if(r.target)
-            r.item->setCheckState(0, on ? Qt::Checked : Qt::Unchecked);
+          r.item->setCheckState(0, on && (comboTarget(r) || comboCreates(r)) ? Qt::Checked : Qt::Unchecked);
         }
       applyPortStates();
     });
@@ -333,10 +368,52 @@ MixerImportDialog::MixerImportDialog(const MusECore::MixerSnapshot& snapshot, QW
   lay->addWidget(box);
 }
 
+MusECore::AudioTrack* MixerImportDialog::comboTarget(const Row& r)
+{
+  const QVariant v = r.combo->currentData(Qt::UserRole + 1);
+  return v.isValid() ? reinterpret_cast<MusECore::AudioTrack*>(v.value<quintptr>()) : nullptr;
+}
+
+bool MixerImportDialog::comboCreates(const Row& r)
+{
+  return r.combo->currentData().toInt() == -2;
+}
+
+// Data of an entry: -1 skip, -2 create, 0 a track (its pointer is in UserRole + 1).
+void MixerImportDialog::fillCombo(Row& r, const MusECore::MixerTrackConfig& t, MusECore::AudioTrack* match)
+{
+  r.combo = new QComboBox();
+  r.combo->addItem(tr("(skip)"), -1);
+  if(MusECore::MixerSnapshot::canCreate(t.type))
+    r.combo->addItem(tr("(create the track)"), -2);
+  const MusECore::TrackList* tl = MusEGlobal::song->tracks();
+  for(MusECore::ciTrack it = tl->begin(); it != tl->end(); ++it)
+    if((*it)->isAudioTrack() && (*it)->type() == t.type)
+    {
+      r.combo->addItem((*it)->name(), 0);
+      r.combo->setItemData(r.combo->count() - 1, QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(*it)), Qt::UserRole + 1);
+      if(*it == match)
+        r.combo->setCurrentIndex(r.combo->count() - 1);
+    }
+}
+
+// A track that is chosen for one track of the file can not be the target of another one.
+void MixerImportDialog::targetChanged(Row& changed)
+{
+  MusECore::AudioTrack* t = comboTarget(changed);
+  if(t)
+    for(Row& r : _rows)
+      if(&r != &changed && comboTarget(r) == t)
+        r.combo->setCurrentIndex(r.combo->findData(-1));
+  const bool on = t || comboCreates(changed);
+  changed.item->setCheckState(0, on ? Qt::Checked : Qt::Unchecked);
+  applyPortStates();
+}
+
 void MixerImportDialog::setAll(bool on)
 {
   for(const Row& r : _rows)
-    if(r.target && !r.item->isHidden())
+    if((comboTarget(r) || comboCreates(r)) && !r.item->isHidden())
       r.item->setCheckState(0, on ? Qt::Checked : Qt::Unchecked);
   applyPortStates();
 }
@@ -360,11 +437,13 @@ std::vector<MusECore::MixerImportChoice> MixerImportDialog::choices() const
   std::vector<MusECore::MixerImportChoice> out;
   for(const Row& r : _rows)
   {
-    if(!r.target || r.item->isHidden())
+    if((!comboTarget(r) && !comboCreates(r)) || r.item->isHidden())
       continue;
     MusECore::MixerImportChoice c;
     c.source = r.item->data(0, Qt::UserRole).toInt();
-    c.target = r.target;
+    c.target = comboTarget(r);
+    c.createNew = comboCreates(r);
+    c.rename = c.target && _renameBox->isChecked();
     for(int k = 0; k < numCats && k < int(r.categories.size()); ++k)
       if(r.categories[k] && r.categories[k]->checkState(0) != Qt::Unchecked)
         c.categories |= catInfo[k].bit;

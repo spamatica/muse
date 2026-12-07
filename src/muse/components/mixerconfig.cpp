@@ -16,11 +16,14 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QMap>
+#include <QStringList>
 
 #include <map>
+#include <set>
 
 #include "audio.h"
 #include "audiodev.h"
+#include "gconfig.h"
 #include "globals.h"
 #include "hex_float.h"
 #include "plugin.h"
@@ -814,20 +817,17 @@ AudioTrack* MixerSnapshot::findTarget(const MixerTrackConfig& config)
   return nullptr;
 }
 
-void MixerSnapshot::apply(const std::vector<MixerImportChoice>& choices, bool dryRun, MixerImportReport& report) const
+bool MixerSnapshot::canCreate(Track::TrackType type)
+{
+  return type == Track::AUDIO_GROUP || type == Track::AUDIO_AUX || type == Track::AUDIO_INPUT || type == Track::AUDIO_OUTPUT;
+}
+
+void MixerSnapshot::apply(const std::vector<MixerImportChoice>& requested, bool dryRun, MixerImportReport& report) const
 {
   report = MixerImportReport();
   Song* song = MusEGlobal::song;
   if(!song)
     return;
-
-  // The track of this song that each track of the file goes to, for the routes.
-  std::map<QString, AudioTrack*> targetOf;
-  for(const MixerImportChoice& c : choices)
-    if(c.source >= 0 && c.source < int(tracks.size()) && c.target)
-      targetOf[tracks[c.source].name] = c.target;
-
-  Undo ops;
 
   const auto add = [&report](MixerImportReportItem::Result result, const QString& track, const QString& what,
                              const QString& note = QString()) {
@@ -839,11 +839,130 @@ void MixerSnapshot::apply(const std::vector<MixerImportChoice>& choices, bool dr
     report.items.push_back(item);
   };
 
+  std::vector<MixerImportChoice> choices(requested);
+
+  //----------------------------------
+  // First: Create missing tracks, and rename tracks. One undo step, done before the rest so
+  //  that the tracks exist when the aux sends and routes are made.
+  //----------------------------------
+  QStringList planned;               // Names of the tracks that would be created, for the dry run.
+  {
+    Undo prep;
+    std::set<AudioTrack*> used;      // Targets, so that no track is the target of two tracks of the file.
+    std::map<QString, QString> newNames;   // Old name -> new name, of the tracks to be renamed.
+    for(const MixerImportChoice& c : choices)
+      if(c.source >= 0 && c.source < int(tracks.size()) && c.target && c.rename && c.target->name() != tracks[c.source].name)
+        newNames[c.target->name()] = tracks[c.source].name;
+    // Is the name used by a track that stays?
+    const auto nameTaken = [&](const QString& name) {
+      const Track* other = song->findTrack(name);
+      if(!other)
+        return false;
+      const auto it = newNames.find(name);
+      return it == newNames.end() || it->second == name;
+    };
+    std::set<QString> usedNames;     // Names given to tracks in this step.
+
+    for(MixerImportChoice& c : choices)
+    {
+      if(c.source < 0 || c.source >= int(tracks.size()) || c.categories == 0)
+        continue;
+      const MixerTrackConfig& src = tracks[c.source];
+
+      if(c.target && !used.insert(c.target).second)
+      {
+        add(MixerImportReportItem::Deviation, src.name, tr("Everything"),
+            tr("The track %1 here is already the target of another track of the file.").arg(c.target->name()));
+        c.target = nullptr;
+        c.createNew = false;
+        c.categories = 0;
+        continue;
+      }
+
+      if(!c.target && c.createNew)
+      {
+        c.createNew = false;
+        if(!canCreate(src.type))
+        {
+          add(MixerImportReportItem::Deviation, src.name, tr("Create the track"), tr("A track of this type is not created."));
+          continue;
+        }
+        if(src.name.isEmpty() || nameTaken(src.name) || usedNames.count(src.name))
+        {
+          add(MixerImportReportItem::Deviation, src.name, tr("Create the track"),
+              tr("There is already a track with this name."));
+          continue;
+        }
+        usedNames.insert(src.name);
+        if(dryRun)
+        {
+          planned << src.name;
+          add(MixerImportReportItem::Done, src.name, tr("Create the track"), tr("Its settings are not checked in a dry run."));
+          ++report.tracksRequested;
+          ++report.tracksMatched;
+          continue;
+        }
+        Track* nt = song->createTrack(src.type, true);
+        if(!nt)
+        {
+          add(MixerImportReportItem::Deviation, src.name, tr("Create the track"), tr("The track could not be created."));
+          continue;
+        }
+        nt->setName(src.name);
+        switch(src.type)
+        {
+          case Track::AUDIO_GROUP:  if(MusEGlobal::config.unhideTracks) AudioGroup::setVisible(true);  break;
+          case Track::AUDIO_AUX:    if(MusEGlobal::config.unhideTracks) AudioAux::setVisible(true);    break;
+          case Track::AUDIO_INPUT:  if(MusEGlobal::config.unhideTracks) AudioInput::setVisible(true);  break;
+          case Track::AUDIO_OUTPUT: if(MusEGlobal::config.unhideTracks) AudioOutput::setVisible(true); break;
+          default: break;
+        }
+        AudioTrack* at = static_cast<AudioTrack*>(nt);
+        prep.push_back(UndoOp(UndoOp::AddTrack, -1, nt));
+        if(src.channels > 0 && src.channels != at->channels())
+          prep.push_back(UndoOp(UndoOp::ModifyTrackChannel, at, double(at->channels()), double(src.channels),
+                                double(0), double(0), double(0)));
+        c.target = at;
+        used.insert(at);
+        add(MixerImportReportItem::Done, src.name, tr("Create the track"));
+        continue;
+      }
+
+      if(c.target && c.rename && c.target->name() != src.name)
+      {
+        const QString oldName = c.target->name();
+        if(src.name.isEmpty() || usedNames.count(src.name) || nameTaken(src.name))
+          add(MixerImportReportItem::Deviation, QString("%1 -> %2").arg(src.name, oldName), tr("Rename the track"),
+              tr("There is already a track named %1. It was not renamed.").arg(src.name));
+        else
+        {
+          usedNames.insert(src.name);
+          if(!dryRun)
+            prep.push_back(UndoOp(UndoOp::ModifyTrackName, c.target, oldName, src.name));
+          add(MixerImportReportItem::Done, QString("%1 -> %2").arg(src.name, oldName), tr("Rename the track"),
+              tr("%1 is now named %2.").arg(oldName, src.name));
+        }
+      }
+    }
+    if(!dryRun && !prep.empty())
+      song->applyOperationGroup(prep);
+  }
+
+  // The track of this song that each track of the file goes to, for the routes.
+  std::map<QString, AudioTrack*> targetOf;
+  for(const MixerImportChoice& c : choices)
+    if(c.source >= 0 && c.source < int(tracks.size()) && c.target)
+      targetOf[tracks[c.source].name] = c.target;
+
+  Undo ops;
+
   for(const MixerImportChoice& c : choices)
   {
     if(c.source < 0 || c.source >= int(tracks.size()) || c.categories == 0)
       continue;
     const MixerTrackConfig& src = tracks[c.source];
+    if(!c.target && planned.contains(src.name))
+      continue;     // Would be created, see above.
     ++report.tracksRequested;
 
     if(!c.target)
@@ -1013,6 +1132,10 @@ void MixerSnapshot::apply(const std::vector<MixerImportChoice>& choices, bool dr
     //----------------------------------
     if(c.categories & MixerRouting)
     {
+      // The routes of the file, to the tracks of this song. The other routes of the track to audio tracks are removed.
+      struct Wanted { const Track* dst; int sch, dch, chs; };
+      std::vector<Wanted> wanted;
+      bool allResolved = true;
       for(const MixerTrackRoute& r : src.routes)
       {
         const QString what = tr("Route to %1").arg(r.dstTrack);
@@ -1030,11 +1153,18 @@ void MixerSnapshot::apply(const std::vector<MixerImportChoice>& choices, bool dr
           probe.name = r.dstTrack;
           dst = findTarget(probe);
         }
+        if(!dst && dryRun && planned.contains(r.dstTrack))
+        {
+          add(MixerImportReportItem::Done, label, what, tr("To the track that would be created."));
+          allResolved = false;
+          continue;
+        }
         if(!dst)
         {
           add(MixerImportReportItem::Deviation, label, what, tr("There is no such track here."));
           continue;
         }
+        wanted.push_back({dst, r.srcChannel, r.dstChannel, r.channels});
         const Route s(t, r.srcChannel, r.channels);
         const Route d(dst, r.dstChannel, r.channels);
         bool exists = false;
@@ -1055,6 +1185,38 @@ void MixerSnapshot::apply(const std::vector<MixerImportChoice>& choices, bool dr
         }
       }
 
+      // Routes that the file does not have. A route to a track that is not in the song's file at all
+      //  (a route to the soundcard is not touched here) is also one of them.
+      if(allResolved)
+      {
+        std::vector<Route> remove;
+        const RouteList* orl = t->outRoutes();
+        for(ciRoute ro = orl->begin(); ro != orl->end(); ++ro)
+        {
+          if(ro->type != Route::TRACK_ROUTE || !ro->track || !ro->track->isAudioTrack())
+            continue;
+          bool keep = false;
+          for(const Wanted& w : wanted)
+            if(w.dst == ro->track && w.sch == ro->channel && w.dch == ro->remoteChannel && w.chs == ro->channels)
+              keep = true;
+          if(!keep)
+            remove.push_back(*ro);
+        }
+        for(const Route& ro : remove)
+        {
+          const Route s(t, ro.channel, ro.channels);
+          const Route d(ro.track, ro.remoteChannel, ro.channels);
+          const QString what = tr("Remove the route to %1").arg(ro.track->name());
+          if(!routeCanDisconnect(s, d))
+          {
+            add(MixerImportReportItem::Deviation, label, what, tr("The route could not be removed."));
+            continue;
+          }
+          if(!dryRun)
+            ops.push_back(UndoOp(UndoOp::DeleteRoute, s, d));
+          add(MixerImportReportItem::Done, label, what, tr("The file has no such route."));
+        }
+      }
     }
     {
       for(const MixerDeviceRoute& r : src.deviceRoutes)
