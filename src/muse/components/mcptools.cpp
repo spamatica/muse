@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTimer>
@@ -1008,7 +1009,13 @@ QJsonObject midiEventJson(const Event& e)
 bool hexToBytes(const QString& text, QByteArray& out)
 {
   out.clear();
-  for(const QString& w : text.split(QRegExp("[\\s,]+"), QString::SkipEmptyParts))
+// QString::SkipEmptyParts and split(QRegExp) are deprecated, use Qt::SkipEmptyParts, new as of 5.14.
+#if QT_VERSION >= 0x050e00
+  const QStringList words = text.split(QRegularExpression("[\\s,]+"), Qt::SkipEmptyParts);
+#else
+  const QStringList words = text.split(QRegExp("[\\s,]+"), QString::SkipEmptyParts);
+#endif
+  for(const QString& w : words)
   {
     bool ok = false;
     const int v = w.toInt(&ok, 16);
