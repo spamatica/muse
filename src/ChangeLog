@@ -1,3 +1,18 @@
+18.12.2026
+    - FIX: Possible crash when drawing a single midi CC value or deleting
+      midi CC values over several events: same dangling iterator as in
+      FIX 1380, in CtrlCanvas::newVal(int,int) and CtrlCanvas::deleteVal(). (rj)
+15.12.2026
+    - FIX: From forums: MIDI controllers are being sent before SysEx. (Tim)
+      Controllers were not timestamped correctly.
+      Also, sometimes controllers were not being sent at all.
+      Eliminated ALSA driver 'SysEx delayed events' list.
+      Instead, keep the event around in the event buffers, until next cycle.
+      Tested OK with ALSA and Jack. The order correct: SysEx then controllers.
+13.12.2026
+    - FIX 1380: Crash when drawing midi CC. (Tim)
+04.12.2026
+    *** MusE 4.3.1 ***
 30.11.2026
     - Linux VST: Limit plugin parameter scanning as it may take a lot of CPU with 
        many parameters. Especially with wine bridged plugins. There are new 

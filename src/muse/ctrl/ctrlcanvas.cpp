@@ -2337,8 +2337,6 @@ void CtrlCanvas::newVal(int x1, int y)
                   }
                   
                   do_redraw = true;    // Let songChanged handle the redraw upon SC_SELECTION.
-                  
-                  prev_ev = i;
             }
       }
       
@@ -2514,8 +2512,6 @@ void CtrlCanvas::newVal(int x1, int y1, int x2, int y2)
             }
             
             do_redraw = true;    // Let songChanged handle the redraw upon SC_SELECTION.
-            
-            prev_ev = i;
       }
 
       if(ctrl)  
@@ -2661,8 +2657,6 @@ void CtrlCanvas::deleteVal(int x1, int x2, int)
               static_cast<CEvent*>(*prev_ev)->setEX(i == items.end() || ev->part() != curPart ? -1 : ev->event().tick()); 
             }
             do_redraw = true;              
-            
-            prev_ev = i;
       }
             
       if(do_redraw)
