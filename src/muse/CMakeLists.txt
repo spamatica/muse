@@ -58,7 +58,7 @@ endif (PYTHON_SUPPORT)
 ##
 ## Expand Qt macros in source files
 ##
-QT5_WRAP_CPP ( muse_moc_headers
+QT6_WRAP_CPP ( muse_moc_headers
       app.h
       cobject.h
       conf.h
@@ -76,12 +76,12 @@ QT5_WRAP_CPP ( muse_moc_headers
       vst_native.h
       )
 
-QT5_WRAP_CPP ( wavepreview_moc_headers
+QT6_WRAP_CPP ( wavepreview_moc_headers
       wavepreview.h
       )
 
 if (VST3_SUPPORT)
-      QT5_WRAP_CPP ( vst3_moc_headers
+      QT6_WRAP_CPP ( vst3_moc_headers
             vst3.h
             )
       set ( vst3_source_files
@@ -93,7 +93,7 @@ endif (VST3_SUPPORT)
 ##
 ## Resource files
 ##
-QT5_ADD_RESOURCES (muse_qrc_files
+QT6_ADD_RESOURCES (muse_qrc_files
 #		  muse.qrc
 		  ../resources.qrc
 		  )
@@ -388,7 +388,7 @@ if(LV2_SUPPORT)
       ##
       ## Expand Qt macros in source files
       ##
-      QT5_WRAP_CPP ( lv2host_moc_headers
+      QT6_WRAP_CPP ( lv2host_moc_headers
             lv2host.h
             )
       file (GLOB lv2host_source_files

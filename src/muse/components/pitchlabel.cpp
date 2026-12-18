@@ -69,18 +69,10 @@ QSize PitchLabel::sizeHint() const
 
       // Enough space for a lower limit to fit for example "C#-2" plus extra space for good luck.
       // Must display 14Bit controller values.
-// Width() is obsolete. Qt >= 5.11 use horizontalAdvance().
-#if QT_VERSION >= 0x050b00
       int minTextWidth = fm.horizontalAdvance("W#-2");
       // Enough space for an upper limit of say 7 'W' characters.
       int maxTextWidth = fm.horizontalAdvance("WWWWWWW");
       int textWidth = fm.horizontalAdvance(t);
-#else
-      int minTextWidth = fm.width("W#-2");
-      // Enough space for an upper limit of say 7 'W' characters.
-      int maxTextWidth = fm.width("WWWWWWW");
-      int textWidth = fm.width(t);
-#endif
       if(textWidth < minTextWidth)
         textWidth = minTextWidth;
       if(textWidth > maxTextWidth)
@@ -91,7 +83,7 @@ QSize PitchLabel::sizeHint() const
 
       int w = textWidth + fw * 2;
       int h  = fm.height() + fw * 2;
-      return QSize(w, h).expandedTo(QApplication::globalStrut());
+      return QSize(w, h)/*.expandedTo(QApplication::globalStrut())*/;
       }
 
 //---------------------------------------------------------

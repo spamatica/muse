@@ -13,7 +13,7 @@ can read and change the song. Settings > MCP Server switches it on and shows the
 and an activity log.
 
 - HTTP on 127.0.0.1 only, one POST endpoint /mcp, JSON-RPC (no SSE, no sessions). A hand-written
-  HTTP/1.1 layer on QTcpServer, JSON with QJsonDocument; the only new dependency is Qt5 Network.
+  HTTP/1.1 layer on QTcpServer, JSON with QJsonDocument; the only new dependency is Qt Network.
 - Off by default. Every request needs the bearer token. A foreign Host or Origin header is refused
   (DNS rebinding).
 - Settings and token are in <config>/MusE/MusE/mcp.conf (mode 0600), not in the global config.
@@ -142,14 +142,14 @@ and MusE's own are enough.
 
   WORK=/some/scratch/folder
   make -C build install DESTDIR=$WORK/inst
-  STEMTEST_WORK=$WORK tests/stem_export/run.sh build/muse/muse4     # makes $WORK/project and $WORK/home
+  STEMTEST_WORK=$WORK tests/stem_export/run.sh build/muse/muse5     # makes $WORK/project and $WORK/home
   CFG=$WORK/home/.config/MusE/MusE
   printf '[General]\nenabled=true\nport=18765\ntiers=31\ntoken=%s\n' \
          $(python3 -c 'import secrets;print(secrets.token_hex(32))') > $CFG/mcp.conf; chmod 600 $CFG/mcp.conf
   APPDIR=$WORK/inst HOME=$WORK/home XDG_CONFIG_HOME=$WORK/home/.config XDG_CACHE_HOME=$WORK/home/.cache \
   XDG_DATA_HOME=$WORK/home/.local/share QT_QPA_PLATFORM=offscreen \
   LD_LIBRARY_PATH=<the build's folders with .so files> \
-    build/muse/muse4 -R -b dummy -N -I -2 $WORK/project/stemtest.med &     # -R: scan the plugins
+    build/muse/muse5 -R -b dummy -N -I -2 $WORK/project/stemtest.med &     # -R: scan the plugins
   tests/mcp_smoke_test.py 18765 $(sed -n 's/^token=//p' $CFG/mcp.conf)
 
 With the default (empty) template instead, get_song_info and list_tracks fail for lack of tracks,

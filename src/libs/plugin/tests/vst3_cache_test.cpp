@@ -67,7 +67,7 @@ static void makeBrokenBundle(const QString& path)
 {
   QDir().mkpath(path + "/Contents/x86_64-linux");
   QFile f(path + "/Contents/x86_64-linux/" + QFileInfo(path).completeBaseName() + ".so");
-  f.open(QIODevice::WriteOnly);
+  CHECK(f.open(QIODevice::WriteOnly));
   f.write("this is not an ELF file");
   f.close();
 }
@@ -76,7 +76,7 @@ static void touchBundleLibrary(const QString& path)
 {
   const QFileInfo so(path + "/Contents/x86_64-linux/" + QFileInfo(path).completeBaseName() + ".so");
   QFile f(so.filePath());
-  f.open(QIODevice::Append);
+  CHECK(f.open(QIODevice::Append));
   f.write("x");
   f.close();
 }
@@ -129,7 +129,7 @@ int main(int argc, char** argv)
   // The scanner is found through APPDIR + BINDIR.
   const QString appdir = root + "/appdir";
   QDir().mkpath(appdir + BINDIR);
-  CHECK(QFile::link(scanner, appdir + BINDIR + "/muse_plugin_scan"));
+  CHECK(QFile::link(scanner, appdir + BINDIR + "/muse5_plugin_scan"));
   qputenv("APPDIR", appdir.toLocal8Bit());
 
   // Plugin directory: the real plugins, one of them in a sub directory, plus a broken bundle.

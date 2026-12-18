@@ -32,6 +32,9 @@
 #include <QValidator>
 #include <QUuid>
 #include <QAction>
+#include <QPoint>
+#include <QSize>
+#include <QWidget>
 
 #include "type_defs.h"
 

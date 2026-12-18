@@ -217,7 +217,7 @@ Step 5: effects                                                                D
   To make a song file for a test, the plugin goes in the track like this (inside <AudioTrack>):
       <plugin><type>VST3</type><uri>CLASS ID FROM "vst3probe list"</uri><label>NAME</label>
       <name>NAME</name><active>1</active><on>1</on><nativeGuiVisible>1</nativeGuiVisible></plugin>
-  Run MusE with APPDIR set to a directory that has usr/local/bin/muse_plugin_scan if the scanner
+  Run MusE with APPDIR set to a directory that has usr/local/bin/muse5_plugin_scan if the scanner
   that is installed does not match this build (MusE starts the scanner by its installed path).
 
 Step 6: instruments                                                            DONE
@@ -300,7 +300,7 @@ risk, so they come first.
 
 
 Notes from step 2
-  * Qt5 must use the xcb platform plugin, also on Wayland (runs through XWayland).
+  * Qt must use the xcb platform plugin (Qt5 and Qt6), also on Wayland (runs through XWayland).
     vst3gui and the GUI tests set QT_QPA_PLATFORM=xcb when it is not set. In MusE the
     application already decides that for the whole process, so a native Wayland MusE
     would not be able to host VST3 editors until the SDK's Wayland support is used.
@@ -343,7 +343,7 @@ TRYING STEP 3
   ctest -R vst3_cache --output-on-failure      # needs VST3 plugins in the standard places
   # scan one bundle by hand (-t256 is PluginTypeVST3, the output file must exist):
   touch /tmp/scan.xml
-  ./sandbox/muse_plugin_scan -t256 -f "/usr/local/lib/vst3/Surge XT.vst3" -o /tmp/scan.xml -p
+  ./sandbox/muse5_plugin_scan -t256 -f "/usr/local/lib/vst3/Surge XT.vst3" -o /tmp/scan.xml -p
 
 TRYING STEP 1
 -------------
@@ -356,7 +356,7 @@ TRYING STEP 1
   ./build/vst3probe render "Surge XT" --note 60 --seconds 3 --wav /tmp/out.wav
   ctest --test-dir build --output-on-failure
 
-  Step 2, the plugin editor (needs Qt5 Widgets and a display):
+  Step 2, the plugin editor (needs Qt6 Widgets and a display):
   ./build/vst3gui "Surge XT"                       # opens the editor, hold the button to play C4
   ./build/vst3gui Diva --seconds 10 --wav /tmp/gui.wav
 

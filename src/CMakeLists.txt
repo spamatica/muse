@@ -43,6 +43,7 @@ include (CheckCSourceCompiles)
 include(cmake/Summary.cmake)
 include(CheckCXXSymbolExists)
 include(CheckSymbolExists)
+include(GNUInstallDirs)
 
 
 # ==================================================================
@@ -128,35 +129,22 @@ message(" vst header path: " ${VST_HEADER_PATH} )
 include_directories(${VST_HEADER_PATH})
 
 # set libdir if not use -DLIB_INSTALL_DIR
+
 if (NOT LIB_INSTALL_DIR)
-        if(CMAKE_INSTALL_LIBDIR)
-                SET(LIB_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR})
-        else(CMAKE_INSTALL_LIBDIR)
+        if(CMAKE_INSTALL_FULL_LIBDIR)
+                SET(LIB_INSTALL_DIR ${CMAKE_INSTALL_FULL_LIBDIR})
+        else(CMAKE_INSTALL_FULL_LIBDIR)
                 SET(LIB_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/lib${LIB_SUFFIX}")
-        endif(CMAKE_INSTALL_LIBDIR)
+        endif(CMAKE_INSTALL_FULL_LIBDIR)
 endif (NOT LIB_INSTALL_DIR)
 
-if (LIB_SUFFIX)
-        message(" Install libraries to: " ${LIB_INSTALL_DIR} )
-endif (LIB_SUFFIX)
 
 IF(NOT DEFINED SHARE_INSTALL_PREFIX)
-        SET(SHARE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}/share")
+        SET(SHARE_INSTALL_PREFIX ${CMAKE_INSTALL_FULL_DATAROOTDIR})
 ENDIF(NOT DEFINED SHARE_INSTALL_PREFIX)
 
-#set(CMAKE_BUILD_TYPE debug)
-#set(CMAKE_BUILD_TYPE release)
 
-# If no CMAKE_BUILD_TYPE is given on the command line,
-#  cmake either uses the cached value, or 'empty' (plain un-opt build).
-# And yet the only way a user can reset a cached CMAKE_BUILD_TYPE
-#  is with "-DCMAKE_BUILD_TYPE=". So we cannot interfere with this.
-# We should probably not attempt to do this at all.
-# Installation instructions now updated to be more specific, give options.
-#endif (NOT DEFINED CMAKE_BUILD_TYPE)
-
-#UPDATE: most of users even don't know what CMAKE_BUILD_TYPE is.
-#So it will be better to set unspecified build type to RelWithDebInfo
+# Better to set unspecified build type to RelWithDebInfo
 if (NOT CMAKE_BUILD_TYPE)
     message("No CMAKE_BUILD_TYPE specified. Setting to RelWithDebInfo.")
      set(CMAKE_BUILD_TYPE RelWithDebInfo)
@@ -170,15 +158,15 @@ set(CMAKE_INCLUDE_CURRENT_DIR TRUE)
 set(CMAKE_SKIP_RULE_DEPENDENCY TRUE)
 
 # The MusE version number.
-SET(MusE_VERSION_MAJOR 4)
-SET(MusE_VERSION_MINOR 3)
-SET(MusE_VERSION_PATCH 1)
-SET(MusE_VERSION       "4.3.1")
-SET(MusE_VERSION_FULL  "4.3.1")
-SET(MusE_INSTALL_NAME  "muse-4.3")
-SET(MusE_EXEC_NAME     "muse4")
+SET(MusE_VERSION_MAJOR 5)
+SET(MusE_VERSION_MINOR 0)
+SET(MusE_VERSION_PATCH 0)
+SET(MusE_VERSION       "5.0")
+SET(MusE_VERSION_FULL  "5.0")
+SET(MusE_INSTALL_NAME  "muse-5.0")
+SET(MusE_EXEC_NAME     "muse5")
 
-SET(MusE_BIN_DIR ${CMAKE_INSTALL_PREFIX}/bin)
+SET(MusE_BIN_DIR ${CMAKE_INSTALL_FULL_BINDIR})
 
 ## The directory where we will install the shared components:
 SET(MusE_MODULES_DIR ${LIB_INSTALL_DIR}/${MusE_INSTALL_NAME}/modules)
@@ -299,7 +287,6 @@ option ( ENABLE_INSTPATCH    "Enable Instrument Patch Library support (enhances 
 #  even attempt to connect to a server. If Python is not found, no big deal.
 option ( ENABLE_PYTHON       "Enable python control support."         ON)
 
-option ( UPDATE_TRANSLATIONS "Update source translation share/locale/*.ts files (WARNING: This will modify the .ts files in the source tree!!)" OFF)
 option ( MODULES_BUILD_STATIC "Build type of internal modules"                                   OFF)
 
 
@@ -316,6 +303,7 @@ else ( MODULES_BUILD_STATIC )
 #       SET(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
 #       SET(CMAKE_INSTALL_RPATH ${MusE_MODULES_DIR})
 endif ( MODULES_BUILD_STATIC )
+
 # We need these always, for a few of the shared modules in the muse/core build,
 #  even when building muse/core as static. Otherwise it can't find them on run. Tim.
 SET(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
@@ -340,50 +328,32 @@ endif (APPLE)
 set(CMAKE_THREAD_PREFER_PTHREAD On)
 find_package(Threads REQUIRED)
 
+
 ##
-##  look for Qt5
+##  look for Qt6
 ##
 
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Widgets UiTools LinguistTools Svg Xml Network)
 
-set(QT_MIN_VERSION "5.10")
-set(QT_USE_QTXML TRUE)
-set(QT_USE_QTDESIGNER TRUE)
-set(QT_USE_QTSVG TRUE)
+qt_standard_project_setup()
 
-find_package(Qt5Widgets)
+include_directories (${Qt6Widgets_INCLUDE_DIRS})
+include_directories (${Qt6Core_INCLUDE_DIRS})
+include_directories (${Qt6UiTools_INCLUDE_DIRS})
+include_directories (${Qt6Xml_INCLUDE_DIRS})
+include_directories (${Qt6Svg_INCLUDE_DIRS})
+include_directories (${Qt6Network_INCLUDE_DIRS})
 
-if (NOT Qt5Widgets_FOUND)
-      message(FATAL_ERROR "Fatal error: QT (version >= 5.10) required.\n"
-      "Cmake tries to detect QT5 by searching for 'Qt5Widgets' package\n"
-      "If you have QT5 installed, make sure 'Qt5Widgets' package is in PKG_CONFIG_PATH."
-      )
-endif (NOT Qt5Widgets_FOUND)
+LINK_DIRECTORIES(${Qt6Widgets_LIBRARY_DIRS})
+LINK_DIRECTORIES(${Qt6Core_LIBRARY_DIRS})
+LINK_DIRECTORIES(${Qt6UiTools_LIBRARY_DIRS})
+LINK_DIRECTORIES(${Qt6Xml_LIBRARY_DIRS})
+LINK_DIRECTORIES(${Qt6Svg_LIBRARY_DIRS})
+LINK_DIRECTORIES(${Qt6Network_LIBRARY_DIRS})
 
-find_package(Qt5Core REQUIRED)
-find_package(Qt5UiTools REQUIRED)
-find_package(Qt5LinguistTools REQUIRED)
-find_package(Qt5Xml REQUIRED)
-find_package(Qt5Svg REQUIRED)
-find_package(Qt5Network REQUIRED)
+SET(QT_LIBRARIES ${Qt6Widgets_LIBRARIES} ${Qt6UiTools_LIBRARIES} ${Qt6Xml_LIBRARIES} ${Qt6Svg_LIBRARIES} ${Qt6Network_LIBRARIES} ${Qt6Core_LIBRARIES})
 
-# Needed for plugins factory:
-SET(QT_USE_QTUITOOLS TRUE)
 
-include_directories (${Qt5Widgets_INCLUDE_DIRS})
-include_directories (${Qt5Core_INCLUDE_DIRS})
-include_directories (${Qt5UiTools_INCLUDE_DIRS})
-include_directories (${Qt5Xml_INCLUDE_DIRS})
-include_directories (${Qt5Svg_INCLUDE_DIRS})
-include_directories (${Qt5Network_INCLUDE_DIRS})
-
-LINK_DIRECTORIES(${Qt5Widgets_LIBRARY_DIRS})
-LINK_DIRECTORIES(${Qt5Core_LIBRARY_DIRS})
-LINK_DIRECTORIES(${Qt5UiTools_LIBRARY_DIRS})
-LINK_DIRECTORIES(${Qt5Xml_LIBRARY_DIRS})
-LINK_DIRECTORIES(${Qt5Svg_LIBRARY_DIRS})
-LINK_DIRECTORIES(${Qt5Network_LIBRARY_DIRS})
-
-SET(QT_LIBRARIES ${Qt5Widgets_LIBRARIES} ${Qt5UiTools_LIBRARIES} ${Qt5Xml_LIBRARIES} ${Qt5Svg_LIBRARIES} ${Qt5Network_LIBRARIES} ${Qt5Core_LIBRARIES})
 #~ set(CMAKE_AUTOUIC ON)
 
 ##include(${QT_USE_FILE})
@@ -845,8 +815,8 @@ IF(EXISTS "${CMAKE_ROOT}/Modules/CPack.cmake")
   SET(CPACK_SYSTEM_NAME ${CMAKE_SYSTEM_NAME})
 
   SET(CPACK_PACKAGE_FILE_NAME "${CPACK_SOURCE_PACKAGE_FILE_NAME}-${CPACK_SYSTEM_NAME}")
-  SET(CPACK_STRIP_FILES "bin/muse;bin/grepmidi;bin/muse_plugin_scan")
-  SET(CPACK_PACKAGE_EXECUTABLES "muse" "MusE" "grepmidi" "grepmidi" "muse_plugin_scan" "muse_plugin_scan")
+  SET(CPACK_STRIP_FILES "bin/muse5;bin/grepmidi5;bin/muse5_plugin_scan")
+  SET(CPACK_PACKAGE_EXECUTABLES "muse5" "MusE")
   INCLUDE(CPack)
 ENDIF(EXISTS "${CMAKE_ROOT}/Modules/CPack.cmake")
 

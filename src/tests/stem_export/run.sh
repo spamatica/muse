@@ -7,7 +7,7 @@
 
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-MUSE=${1:-$HERE/../../build/muse/muse4}
+MUSE=${1:-$HERE/../../build/muse/muse5}
 WORK=${STEMTEST_WORK:-$(mktemp -d)}
 # A binary in the build folder (not installed) needs the module libraries next to it.
 BUILD=$(cd "$(dirname "$MUSE")/.." && pwd)
@@ -16,7 +16,7 @@ mkdir -p "$WORK"
 echo "Work folder: $WORK"
 
 g++ -std=c++17 -shared -fPIC -o "$WORK/autotest_preload.so" "$HERE/autotest_preload.cpp" \
-    $(pkg-config --cflags --libs Qt5Widgets)
+    $(pkg-config --cflags --libs Qt6Widgets)
 python3 "$HERE/make_song.py" "$WORK/project"
 
 # A home of its own, so the user's MusE configuration is not touched.

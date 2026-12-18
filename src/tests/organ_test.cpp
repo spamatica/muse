@@ -26,7 +26,7 @@
 //  Build, from the build directory (B = build dir, S = source dir):
 //    S=.. ; g++ -std=c++17 -fPIC -o organ_test $S/tests/organ_test.cpp \
 //      -I$S/synti -I$S/libs/mpevent -I$S/libs/evdata -I$S/libs/memory -I$S/libs/midi_controller \
-//      -I$S/muse -I. $(pkg-config --cflags --libs Qt5Widgets) -ldl
+//      -I$S/muse -I. $(pkg-config --cflags --libs Qt6Widgets) -ldl
 //  Run:
 //    QT_QPA_PLATFORM=offscreen ./organ_test synti/organ/organ.so
 //

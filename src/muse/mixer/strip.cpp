@@ -56,7 +56,10 @@
 #include "shortcuts.h"
 
 // Forwards from header:
+#include <QEvent>
+#include <QEnterEvent>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QResizeEvent>
 #include <QGridLayout>
 #include <QLayout>
@@ -942,7 +945,7 @@ void TrackNameLabel::leaveEvent(QEvent *e)
     QLabel::leaveEvent(e);
 }
 
-void TrackNameLabel::enterEvent(QEvent *e)
+void TrackNameLabel::enterEvent(QEnterEvent *e)
 {
     if (!_hovered) {
         _hovered = true;
@@ -1721,12 +1724,7 @@ void Strip::computeExtraWidth()
   if(isEmbedded())
     _extraWidth = 0;
   else
-// Width() is obsolete. Qt >= 5.11 use horizontalAdvance().
-#if QT_VERSION >= 0x050b00
     _extraWidth = QFontMetrics(MusEGlobal::config.fonts[6]).horizontalAdvance("W:");
-#else
-    _extraWidth = QFontMetrics(MusEGlobal::config.fonts[6]).width("W:");
-#endif
 }
 
 QSize Strip::sizeHint() const
@@ -1841,7 +1839,7 @@ void ExpanderHandle::mousePressEvent(QMouseEvent* e)
   {
     case ResizeModeNone:
     case ResizeModeHovering:
-      _dragLastGlobPos = e->globalPos();
+      _dragLastGlobPos = e->globalPosition().toPoint();
       _resizeMode = ResizeModeDragging;
       e->accept();
       return;
@@ -1888,7 +1886,7 @@ void ExpanderHandle::mouseMoveEvent(QMouseEvent* e)
     
     case ResizeModeDragging:
     {
-      const QPoint gp = e->globalPos();
+      const QPoint gp = e->globalPosition().toPoint();
       const QPoint delta = gp -_dragLastGlobPos;
       _dragLastGlobPos = gp;
       emit moved(delta.x());

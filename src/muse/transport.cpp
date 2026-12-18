@@ -113,7 +113,7 @@ Handle::Handle(QWidget* r, QWidget* parent)
 #if QT_VERSION < QT_VERSION_CHECK(5, 15, 0)
 void Handle::mouseMoveEvent(QMouseEvent* ev)
       {
-      rootWin->move(ev->globalX()-dx, ev->globalY() - dy);
+      rootWin->move(ev->globalPosition().toPoint().x()-dx, ev->globalPosition().toPoint().y() - dy);
       }
 #endif
 
@@ -143,8 +143,8 @@ void Handle::mousePressEvent(QMouseEvent* ev)
 void Handle::mousePressEvent(QMouseEvent* ev)
       {
       rootWin->raise();
-      dx = ev->globalX() - rootWin->x();
-      dy = ev->globalY() - rootWin->y();
+      dx = ev->globalPosition().toPoint().x() - rootWin->x();
+      dy = ev->globalPosition().toPoint().y() - rootWin->y();
       }
 #endif
 

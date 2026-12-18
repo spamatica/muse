@@ -11,6 +11,13 @@
       Tested OK with ALSA and Jack. The order correct: SysEx then controllers.
 13.12.2026
     - FIX 1380: Crash when drawing midi CC. (Tim)
+06.12.2026
+    *** MusE 5.0.0 ***
+05.12.2026
+    - Preparations for Qt6 release. (Tim)
+      Set version. Change all Python Qt5 usages to Qt6.
+      Rename all executables and man files to avoid clashes with muse4.
+      New splash image. Update documents. Create AppImage latest.
 04.12.2026
     *** MusE 4.3.1 ***
 30.11.2026
@@ -57,7 +64,7 @@
 26.10.2026
     - Modernize some cmake files, fix cmake errors. (Tim)
     - Modernize cmake search for Python. (Tim)
-    - Update translations.  (Tim)
+    - Modernize translation mechanisms. Add notes to README.developer. (Tim)
     - Add WORKING_DIRECTORY to git version extraction for out-of-source builds. (Tim)
 20.10.2026
     - Fix large popup menus not splitting up correctly. (Tim)
@@ -129,6 +136,22 @@
       Fixed Xml::strTag() not storing utf8 correctly.
     - Eliminated Xml::Xml(FILE*) and all code using FILE*.
       All xml calling code uses either QFile or QString or char* now.
+19.08.2025
+    - Qt6 version: From forums: Fixed compile problems on Linux Mint 22.1 (Tim)
+      For some reason Mint 22.1's Qt6.4 seems either more strict or incomplete.
+      It does not like QString::arg(const std::string&). Replaced with QString::arg(QString::fromStdString(...)).
+      It also does not seem to support QSlider::valueChanged connection functors that work OK in Qt5 and my Qt6.9.
+      These connections were embedded in the ui files of VAMGui and FluidSynthGui. The compiler did not like the generated code.
+      I also tested it with old fashioned signals and slots. Same error.
+      Moved the offending connections from the ui file to the gui constructor. Changed them to use the QOverload versions.
+      Tested OK. Tested Qt5 version as well, OK.
+18.08.2025
+    * Introducing MusE for Qt6: (Tim)
+      Converted entire project to Qt6. It was a MAJOR hand-editing effort.
+      Currently resides in a branch "qt6_attempt_1".
+      Tested OK so far loading songs.
+      Only possible area to watch is some functions involving deprecated QDesktopWidget
+       which is hard to replace.
 17.08.2025
     - Fixed issue 1299: Regression vst controls/presets. (Tim)
       Caused by fixes at 13.05.2025 and before.

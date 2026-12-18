@@ -50,11 +50,11 @@ target_compile_options(muse_vst3host PRIVATE -Wall -Wextra -Wno-unused-parameter
 add_executable(vst3probe vst3probe.cpp)
 target_link_libraries(vst3probe muse_vst3host)
 
-# Step 2: the editor in a Qt5 widget (X11). Needs Qt5 Widgets and the X11 libraries.
-find_package(Qt5 COMPONENTS Widgets REQUIRED)
+# Step 2: the editor in a Qt widget (X11). Needs Qt6 Widgets and the X11 libraries.
+find_package(Qt6 COMPONENTS Widgets REQUIRED)
 find_package(X11 REQUIRED)
 add_library(muse_vst3gui STATIC vst3editor.cpp vst3editor.h)
-target_link_libraries(muse_vst3gui PUBLIC muse_vst3host Qt5::Widgets ${X11_X11_LIB})
+target_link_libraries(muse_vst3gui PUBLIC muse_vst3host Qt6::Widgets ${X11_X11_LIB})
 target_compile_options(muse_vst3gui PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 add_executable(vst3gui vst3gui.cpp)

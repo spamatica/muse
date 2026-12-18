@@ -28,7 +28,7 @@ jobs:
           libjack-jackd2-dev ladspa-sdk liblo-dev dssi-dev \
           libsamplerate0-dev libfluidsynth-dev libgtkmm-2.4-dev \
           libinstpatch-dev librubberband-dev python3-dev librtaudio-dev liblrdf0-dev
-        sudo apt-get install -y qtbase5-dev qttools5-dev qttools5-dev-tools libqt5svg5-dev
+        sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools libqt6svg6-dev python3-pyqt6
         sudo apt-get install -y mesa-common-dev libglu1-mesa-dev
         # libfuse2 is required to run AppImages on modern Ubuntu runners
         sudo apt-get install -y fuse libfuse2

@@ -364,16 +364,10 @@ void Piano::draw(QPainter& p, const QRect&, const QRegion&)
                 s += QLocale().toString(oct + MusEGlobal::config.noteNameList.startingMidiOctave() +
                                      MusEGlobal::config.globalOctaveSuffixOffset);
 
-// Width() is obsolete. Qt >= 5.11 use horizontalAdvance().
-#if QT_VERSION >= 0x050b00
             const int tw = fm.horizontalAdvance(s);
-#else
-            const int tw = fm.width(s);
-#endif
             // Avoid fooling around with Qt alignment. Force right alignment.
             // For text, y is the baseline of the font.
             p.drawText(pianoWidth - 3 - tw, y + KH_MT - 1, s);
-
             }
         }
     }
@@ -535,12 +529,7 @@ void Piano::draw(QPainter& p, const QRect&, const QRegion&)
                       QLocale().toString(MusEGlobal::config.noteNameList.startingMidiOctave() +
                         MusEGlobal::config.globalOctaveSuffixOffset + oct + octoff);
 
-// Width() is obsolete. Qt >= 5.11 use horizontalAdvance().
-#if QT_VERSION >= 0x050b00
             const int tw = fm.horizontalAdvance(s);
-#else
-            const int tw = fm.width(s);
-#endif
             // Avoid fooling around with Qt alignment. Force right alignment.
             // For text, y is the baseline of the font.
             p.drawText(pianoWidth - 3 - tw, y + KH - 4, s);
@@ -761,14 +750,12 @@ void Piano::setPitch(int pitch)
 
 void Piano::viewMouseMoveEvent(QMouseEvent* event)
 {
-    int pitch = y2pitch(event->y());
-    //fprintf(stderr, "Piano::viewMouseMoveEvent: pitch:%d event y:%d\n", pitch, event->y());
-
+    int pitch = y2pitch(event->position().toPoint().y());
     emit pitchChanged(pitch);
     setPitch(pitch);
 
     if (button == Qt::LeftButton) {
-        int nk = y2pitch(event->y());
+        int nk = y2pitch(event->position().toPoint().y());
         if (nk < 0 || nk > 127)
             nk = -1;
         if (nk != keyDown) {
@@ -777,7 +764,7 @@ void Piano::viewMouseMoveEvent(QMouseEvent* event)
             }
             keyDown = nk;
             if (keyDown != -1) {
-                int velocity = (event->x() + 1) * 127 / pianoWidth;
+                int velocity = (event->position().toPoint().x() + 1) * 127 / pianoWidth;
                 if(velocity > 127)
                     velocity = 127;
                 else if(velocity <= 0)
@@ -791,9 +778,9 @@ void Piano::viewMouseMoveEvent(QMouseEvent* event)
     if (!MusEGlobal::config.showNoteTooltips)
         return;
 
-    int v = qMax(1, qMin(127, (event->x() + 1) * 127 / pianoWidth));
+    int v = qMax(1, qMin(127, (event->position().toPoint().x() + 1) * 127 / pianoWidth));
     QString str = tr("Velocity: ") + QString::number(v);
-    QToolTip::showText(event->globalPos(), str);
+    QToolTip::showText(event->globalPosition().toPoint(), str);
 }
 
 //---------------------------------------------------------
@@ -810,12 +797,12 @@ void Piano::viewMousePressEvent(QMouseEvent* event)
             emit keyReleased(keyDown, shift);
             keyDown = -1;
         }
-        keyDown = y2pitch(event->y());
+        keyDown = y2pitch(event->position().toPoint().y());
         if (keyDown < 0 || keyDown > 127) {
             keyDown = -1;
         }
         else {
-            int velocity = (event->x() + 1) * 127 / pianoWidth;
+            int velocity = (event->position().toPoint().x() + 1) * 127 / pianoWidth;
             if(velocity > 127)
                 velocity = 127;
             else if(velocity <= 0)
@@ -830,7 +817,7 @@ void Piano::viewMousePressEvent(QMouseEvent* event)
             emit keyReleased(keyDown, shift);
             keyDown = -1;
         }
-        selectedPitch = y2pitch(event->y());
+        selectedPitch = y2pitch(event->position().toPoint().y());
         emit curSelectedPitchChanged(selectedPitch);
         redraw();
         MusEGlobal::song->update(SC_DRUMMAP);

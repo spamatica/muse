@@ -32,8 +32,80 @@
         <translation type="vanished">Добавить Aux посыл</translation>
     </message>
     <message>
+        <source>MIDI Ports/Soft Synths...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output Port/Device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ALSA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>JACK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synth</source>
+        <translation type="unfinished">Синт</translation>
+    </message>
+    <message>
+        <source>Empty Ports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unused Devices</source>
+        <translation type="unfinished">Неиспользованные устройства</translation>
+    </message>
+    <message>
+        <source>Midi Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drum Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wave Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Aux Send</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synths...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recently Used</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Select project directory</source>
-        <translation type="vanished">Выбрать папку проекта</translation>
+        <translation>Выбрать папку проекта</translation>
     </message>
     <message>
         <source>Add Synth</source>
@@ -53,7 +125,7 @@
     </message>
     <message>
         <source>Warning: No output devices!</source>
-        <translation type="vanished">Предупреждение: Нет устройства выхода!</translation>
+        <translation>Предупреждение: Нет устройства выхода!</translation>
     </message>
     <message>
         <source>Open midi config...</source>
@@ -97,6 +169,22 @@ Also please check console output for any further error messages.
     <message>
         <source> channel=&quot;%1&quot;</source>
         <translation type="vanished">канал=&quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>Select plugin directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output port/device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Timing source frequency is %1hz, which is below the recommended minimum: 500hz!
+This could lead to audible timing problems for MIDI.
+Please see the FAQ on https://muse-sequencer.github.io for remedies.
+Also please check console output for any further error messages.
+ </source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1241,11 +1329,11 @@ giving another chance to cancel.</source>
     </message>
     <message>
         <source>&amp;Yes</source>
-        <translation>&amp;Да</translation>
+        <translation type="vanished">&amp;Да</translation>
     </message>
     <message>
         <source>&amp;No</source>
-        <translation>&amp;Нет</translation>
+        <translation type="vanished">&amp;Нет</translation>
     </message>
     <message>
         <source>Save configuration</source>
@@ -1352,6 +1440,11 @@ giving another chance to cancel.</source>
         <translation>Заменить или добавить</translation>
     </message>
     <message>
+        <source>%1 is supposed to be affected to the prog number %2, but there is already one on this slot.
+Do you want to replace it or to add it in the next free slot ?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 is supposed to be affected to the hbank number %2, but there is already one on this slot.
  Do you want to replace it or to add it in the next free slot ?</source>
         <translation>%1 должен изменить номер H-банка %2, но этот слот уже занят.
@@ -1434,7 +1527,7 @@ giving another chance to cancel.</source>
     <message>
         <source>%1 is supposed to be affected to the prog number %2, but there is already one on this slot.
  Do you want to replace it or to add it in the next free slot ?</source>
-        <translation>%1 должен повлиять на номер программы %2, но этот слот уже занят.
+        <translation type="vanished">%1 должен повлиять на номер программы %2, но этот слот уже занят.
 Хотите заменить её или добавить в следующий слот ?</translation>
     </message>
     <message>
@@ -4388,6 +4481,66 @@ Adjusts responsiveness of audio controls and
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Linux VST plugins: read parameters for changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native plugins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How often to read the parameters of native Linux VST plugins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Linux VST plugins do not always tell MusE when a
+ parameter changes, for example with the plugin&apos;s own
+ midi learn or when a program is chosen in its window.
+MusE therefore reads the plugin&apos;s parameters to keep
+ its controllers and automation up to date.
+Every cycle: read all parameters in every audio cycle.
+Reduced: read all parameters once in each period below,
+ a few in each cycle.
+Off: never read them (changes that the plugin does not
+ report are not shown in MusE).
+Reading a parameter of a bridged plugin (a Windows plugin
+ in Wine, with yabridge, LinVst etc.) is slow, so reading
+ all of them in every cycle can take much CPU time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reduced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished">Выкл</translation>
+    </message>
+    <message>
+        <source>Bridged plugins (Wine)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How often to read the parameters of bridged plugins (Windows plugins in Wine, with yabridge, LinVst etc.)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reduced: read all parameters every</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In Reduced mode, all parameters are read once in this period</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Midi controller behaviour</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6823,11 +6976,11 @@ click on the Restart button.</source>
     </message>
     <message>
         <source>&amp;Ok</source>
-        <translation>&amp;ОК</translation>
+        <translation type="vanished">&amp;ОК</translation>
     </message>
     <message>
         <source>&amp;Cancel</source>
-        <translation>&amp;Отмена</translation>
+        <translation type="vanished">&amp;Отмена</translation>
     </message>
     <message>
         <source>MusE - external script failed</source>
@@ -6911,6 +7064,10 @@ Transfer them to master tempo list?</source>
     </message>
     <message>
         <source>Record: At least one track must be armed for recording first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9719,7 +9876,7 @@ Save Current Instrument?</source>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Отмена</translation>
+        <translation type="vanished">&amp;Отмена</translation>
     </message>
     <message>
         <source>Name</source>
@@ -11878,15 +12035,15 @@ Apply sync settings?</source>
     </message>
     <message>
         <source>&amp;Apply</source>
-        <translation>&amp;Применить</translation>
+        <translation type="vanished">&amp;Применить</translation>
     </message>
     <message>
         <source>&amp;No</source>
-        <translation>&amp;Нет</translation>
+        <translation type="vanished">&amp;Нет</translation>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Отмена</translation>
+        <translation type="vanished">&amp;Отмена</translation>
     </message>
     <message>
         <source>&lt;none&gt;</source>
@@ -12481,7 +12638,7 @@ Save Current Project?</source>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Отмена</translation>
+        <translation type="vanished">&amp;Отмена</translation>
     </message>
     <message>
         <source>MusE: Export Midi</source>
@@ -12512,7 +12669,7 @@ browser on your machine.</source>
     <message>
         <source>Add midi file to current project?
 </source>
-        <translation>Добавить midi файл в текущий проект?
+        <translation type="vanished">Добавить midi файл в текущий проект?
 </translation>
     </message>
     <message>
@@ -12529,6 +12686,10 @@ browser on your machine.</source>
         <translation type="vanished">читается Midi-файл
   
   </translation>
+    </message>
+    <message>
+        <source>Add midi file to current project?</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>
@@ -12718,7 +12879,7 @@ Are you sure you want to proceed?</source>
     </message>
     <message>
         <source>&amp;Ok</source>
-        <translation type="unfinished">&amp;ОК</translation>
+        <translation type="obsolete">&amp;ОК</translation>
     </message>
     <message>
         <source>Save configuration colors</source>
@@ -15217,11 +15378,7 @@ Flash: Waiting. Another client is master. Click to force.</source>
     </message>
     <message>
         <source>&amp;Ok</source>
-        <translation type="unfinished">&amp;ОК</translation>
-    </message>
-    <message>
-        <source>&amp;Cancel</source>
-        <translation type="unfinished"></translation>
+        <translation type="obsolete">&amp;ОК</translation>
     </message>
     <message>
         <source>Change color</source>
@@ -16803,6 +16960,15 @@ Only one is allowed.</source>
         <source>MusE: Save note name list</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Out of lockable memory while loading plugin:
+  %1
+
+The plugin was skipped so MusE can keep running.
+
+Raise the memlock limit: set &apos;memlock unlimited&apos; for the audio group in /etc/security/limits.conf, then re-login.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QWidget</name>
@@ -17181,13 +17347,6 @@ p, li { white-space: pre-wrap; }(new line)
     <message>
         <source>MusE: Erase Events</source>
         <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>RhythmGenerator</name>
-    <message>
-        <source></source>
-        <translation></translation>
     </message>
 </context>
 <context>

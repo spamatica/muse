@@ -42,6 +42,10 @@ target_link_libraries(muse_plugin_scan
       ${QT_LIBRARIES}
       )
 
+set_target_properties( muse_plugin_scan
+      PROPERTIES OUTPUT_NAME muse5_plugin_scan
+      )
+
 if (VST3_SUPPORT)
       ##
       ## VST3 scanning. The VST3 host code in ../vst3 is shared with the stand-alone tests there.

@@ -856,12 +856,7 @@ bool RouteTreeWidgetItem::paint(QPainter *painter, const QStyleOptionViewItem &o
             const int txtrectw = text_rect_adj.width();
             const QString txt = rtw->wordWrap() ? option.text : option.fontMetrics.elidedText(
                            option.text, rtw->textElideMode(), txtrectw);
-// Width() is obsolete. Qt >= 5.11 use horizontalAdvance().
-#if QT_VERSION >= 0x050b00
             const int txtsz = option.fontMetrics.horizontalAdvance(txt);
-#else
-            const int txtsz = option.fontMetrics.width(txt);
-#endif
             // Take the smaller width.
             const int tw = txtrectw < txtsz ? txtrectw : txtsz;
 
@@ -1412,7 +1407,7 @@ void ConnectionsView::paintEvent(QPaintEvent*)
 void ConnectionsView::mousePressEvent(QMouseEvent* e)
 {
   e->setAccepted(true);
-  lastY = e->y();
+  lastY = e->position().toPoint().y();
 
   // Check for any hits to the curves.
   for(PainterPathList::const_iterator ippl = _strokedPathList.cbegin(); ippl != _strokedPathList.cend(); ++ippl)
@@ -1458,7 +1453,7 @@ void ConnectionsView::mouseMoveEvent(QMouseEvent* e)
 {
   e->setAccepted(true);
   const Qt::MouseButtons mb = e->buttons();
-  const int y = e->y();
+  const int y = e->position().toPoint().y();
   const int ly = lastY;
   lastY = y;
 
@@ -3210,8 +3205,8 @@ void RouteDialog::addItems()
   RouteTreeWidgetItem* subitem;
   QTreeWidgetItem* routesItem;
   // Tried wrap flags: Doesn't work (at least not automatically).
-  //const int align_flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap | Qt::TextWrapAnywhere;
-  const int align_flags = Qt::AlignLeft | Qt::AlignVCenter;
+  //const Qt::Alignment align_flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap | Qt::TextWrapAnywhere;
+  const Qt::Alignment align_flags = Qt::AlignLeft | Qt::AlignVCenter;
   
   //
   // Tracks:

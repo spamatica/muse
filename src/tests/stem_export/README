@@ -3,9 +3,9 @@ Stem export test (Audio > Export Stems...)
 
 Runs MusE headless (Qt offscreen platform, dummy audio driver) on a generated
 project, exports stems through the real dialog and checks the files sample by
-sample. Needs g++, pkg-config with Qt5Widgets and python3 (standard library only).
+sample. Needs g++, pkg-config with Qt6Widgets and python3 (standard library only).
 
-  tests/stem_export/run.sh [path/to/muse]          # default: build/muse/muse4
+  tests/stem_export/run.sh [path/to/muse]          # default: build/muse/muse5
   STEMTEST_FREEWHEEL=0 tests/stem_export/run.sh    # render in real time
 
   # Also midi tracks sharing one synth (the bundled synths must be installed):

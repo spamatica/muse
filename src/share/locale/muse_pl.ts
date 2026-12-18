@@ -51,6 +51,102 @@
         <source>&lt;none&gt;</source>
         <translation>&lt;brak&gt;</translation>
     </message>
+    <message>
+        <source>Select plugin directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output port/device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Warning: No output devices!</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MIDI Ports/Soft Synths...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output Port/Device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ALSA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>JACK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Empty Ports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unused Devices</source>
+        <translation type="unfinished">Nieużywane urządzenia</translation>
+    </message>
+    <message>
+        <source>Midi Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drum Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wave Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Audio Input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Aux Send</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synths...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recently Used</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select project directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Timing source frequency is %1hz, which is below the recommended minimum: 500hz!
+This could lead to audible timing problems for MIDI.
+Please see the FAQ on https://muse-sequencer.github.io for remedies.
+Also please check console output for any further error messages.
+ </source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AboutBox</name>
@@ -1274,12 +1370,17 @@ Jeżeli żaden projekt nie został jeszcze utworzony, pojawi się prośba o jego
         <translation>Na pewno chcesz skasować %1?</translation>
     </message>
     <message>
+        <source>%1 is supposed to be affected to the prog number %2, but there is already one on this slot.
+Do you want to replace it or to add it in the next free slot ?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&amp;Yes</source>
-        <translation>&amp;Tak</translation>
+        <translation type="vanished">&amp;Tak</translation>
     </message>
     <message>
         <source>&amp;No</source>
-        <translation>&amp;Nie</translation>
+        <translation type="vanished">&amp;Nie</translation>
     </message>
     <message>
         <source>No category selected</source>
@@ -1376,7 +1477,7 @@ Jeżeli żaden projekt nie został jeszcze utworzony, pojawi się prośba o jego
     <message>
         <source>%1 is supposed to be affected to the prog number %2, but there is already one on this slot.
  Do you want to replace it or to add it in the next free slot ?</source>
-        <translation>Ustawienie %1 ma zostać przyporządkowane do programu (Prog) nr %2, jednak jest on zajęty.
+        <translation type="vanished">Ustawienie %1 ma zostać przyporządkowane do programu (Prog) nr %2, jednak jest on zajęty.
  Nadpisać, czy dodać do kolejnego wolnego slotu?</translation>
     </message>
     <message>
@@ -4428,6 +4529,66 @@ Adjusts responsiveness of audio controls and
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Linux VST plugins: read parameters for changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native plugins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How often to read the parameters of native Linux VST plugins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Linux VST plugins do not always tell MusE when a
+ parameter changes, for example with the plugin&apos;s own
+ midi learn or when a program is chosen in its window.
+MusE therefore reads the plugin&apos;s parameters to keep
+ its controllers and automation up to date.
+Every cycle: read all parameters in every audio cycle.
+Reduced: read all parameters once in each period below,
+ a few in each cycle.
+Off: never read them (changes that the plugin does not
+ report are not shown in MusE).
+Reading a parameter of a bridged plugin (a Windows plugin
+ in Wine, with yabridge, LinVst etc.) is slow, so reading
+ all of them in every cycle can take much CPU time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reduced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished">Wył.</translation>
+    </message>
+    <message>
+        <source>Bridged plugins (Wine)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How often to read the parameters of bridged plugins (Windows plugins in Wine, with yabridge, LinVst etc.)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reduced: read all parameters every</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In Reduced mode, all parameters are read once in this period</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>120</source>
         <translation type="unfinished">2B {120?}</translation>
     </message>
@@ -6755,6 +6916,10 @@ przycisk Restart.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Restart</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Jack has detected a performance problem which has led to
 MusE being disconnected.
 This could happen due to a number of reasons:
@@ -6830,11 +6995,11 @@ click on the Restart button.</source>
     </message>
     <message>
         <source>&amp;Ok</source>
-        <translation>&amp;Akceptuj</translation>
+        <translation type="vanished">&amp;Akceptuj</translation>
     </message>
     <message>
         <source>&amp;Cancel</source>
-        <translation>A&amp;nuluj</translation>
+        <translation type="vanished">A&amp;nuluj</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -9853,7 +10018,7 @@ Zapisać bieżący instrument?</translation>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Anuluj</translation>
+        <translation type="vanished">&amp;Anuluj</translation>
     </message>
 </context>
 <context>
@@ -12033,15 +12198,15 @@ synchronizacji?</translation>
     </message>
     <message>
         <source>&amp;Apply</source>
-        <translation>&amp;Zastosuj</translation>
+        <translation type="vanished">&amp;Zastosuj</translation>
     </message>
     <message>
         <source>&amp;No</source>
-        <translation>&amp;Nie</translation>
+        <translation type="vanished">&amp;Nie</translation>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Anuluj</translation>
+        <translation type="vanished">&amp;Anuluj</translation>
     </message>
     <message>
         <source>&lt;none&gt;</source>
@@ -12829,10 +12994,6 @@ Are you sure you want to proceed?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&amp;Ok</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Save configuration colors</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12900,7 +13061,7 @@ Zapisać bieżący projekt?</translation>
     </message>
     <message>
         <source>&amp;Abort</source>
-        <translation>&amp;Anuluj</translation>
+        <translation type="vanished">&amp;Anuluj</translation>
     </message>
     <message>
         <source>This will clear all automation data on
@@ -12976,7 +13137,7 @@ na Twoim komputerze.</translation>
     <message>
         <source>Add midi file to current project?
 </source>
-        <translation>Dodać plik MIDI do bieżącego projektu?</translation>
+        <translation type="vanished">Dodać plik MIDI do bieżącego projektu?</translation>
     </message>
     <message>
         <source>&amp;Add to Project</source>
@@ -12990,6 +13151,10 @@ na Twoim komputerze.</translation>
         <source>reading midifile
   </source>
         <translation type="vanished">czytanie pliku MIDI</translation>
+    </message>
+    <message>
+        <source>Add midi file to current project?</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reading midifile
@@ -15284,7 +15449,7 @@ Flash: Waiting. Another client is master. Click to force.</source>
     </message>
     <message>
         <source>&amp;Ok</source>
-        <translation>&amp;Akceptuj</translation>
+        <translation type="vanished">&amp;Akceptuj</translation>
     </message>
     <message>
         <source>Track list: LMB to select track, CTRL+LMB to add to selection, SHIFT+LMB for range select. Insert or RMB to create tracks. Press F1 for help.</source>
@@ -15328,7 +15493,7 @@ Flash: Waiting. Another client is master. Click to force.</source>
     </message>
     <message>
         <source>&amp;Cancel</source>
-        <translation>&amp;Anuluj</translation>
+        <translation type="vanished">&amp;Anuluj</translation>
     </message>
     <message>
         <source>Reset all controller colors to defaults?</source>
@@ -16985,6 +17150,15 @@ sometimes requires write access to the file.</source>
         <source>MusE: Save note name list</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Out of lockable memory while loading plugin:
+  %1
+
+The plugin was skipped so MusE can keep running.
+
+Raise the memlock limit: set &apos;memlock unlimited&apos; for the audio group in /etc/security/limits.conf, then re-login.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QWidget</name>
@@ -17364,13 +17538,6 @@ p, li { white-space: pre-wrap; }
     <message>
         <source>Cancel</source>
         <translation>Anuluj</translation>
-    </message>
-</context>
-<context>
-    <name>RhythmGenerator</name>
-    <message>
-        <source></source>
-        <translation></translation>
     </message>
 </context>
 <context>

@@ -79,9 +79,9 @@ jobs:
         #./linuxdeploy-x86_64.AppImage \
         #  --appdir appdir \
         #  --library-path "$LIB_MODULES:$LIB_PLUGINS:$LIB_SYNTHI:$LIB_CONV" \          
-        #  --executable appdir/usr/bin/muse4 \
-        #  --executable appdir/usr/bin/muse_plugin_scan \
-        #  --executable appdir/usr/bin/grepmidi
+        #  --executable appdir/usr/bin/muse5 \
+        #  --executable appdir/usr/bin/muse5_plugin_scan \
+        #  --executable appdir/usr/bin/grepmidi5
         
         # install GTK library dependencies for LV2 uis
         sudo apt-get install -y patchelf libgtk2.0-dev libglib2.0-dev librsvg2-dev 
@@ -91,7 +91,7 @@ jobs:
         export LD_LIBRARY_PATH="$LIB_MODULES:$LIB_PLUGINS:$LIB_SYNTHI:$LIB_CONV:$LD_LIBRARY_PATH"
 
         echo "=== Checking MusE module resolution ==="
-        ldd appdir/usr/bin/muse_plugin_scan
+        ldd appdir/usr/bin/muse5_plugin_scan
 
 
         export DEPLOY_GTK_VERSION=2

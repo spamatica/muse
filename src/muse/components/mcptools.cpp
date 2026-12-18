@@ -1009,12 +1009,7 @@ QJsonObject midiEventJson(const Event& e)
 bool hexToBytes(const QString& text, QByteArray& out)
 {
   out.clear();
-// QString::SkipEmptyParts and split(QRegExp) are deprecated, use Qt::SkipEmptyParts, new as of 5.14.
-#if QT_VERSION >= 0x050e00
   const QStringList words = text.split(QRegularExpression("[\\s,]+"), Qt::SkipEmptyParts);
-#else
-  const QStringList words = text.split(QRegExp("[\\s,]+"), QString::SkipEmptyParts);
-#endif
   for(const QString& w : words)
   {
     bool ok = false;
@@ -1199,7 +1194,7 @@ void collectPatches(const QMenu* menu, const QString& group, QJsonArray& out, in
       collectPatches(a->menu(), group.isEmpty() ? a->text() : group + " / " + a->text(), out, limit, filter);
       continue;
     }
-    if(out.size() >= limit || !(a->data().type() == QVariant::Int || a->data().type() == QVariant::UInt))
+    if(out.size() >= limit || !(a->data().typeId() == QMetaType::Int || a->data().typeId() == QMetaType::UInt))
       continue;
     const int id = a->data().toInt();
     if(id == -1)

@@ -233,11 +233,11 @@ void PopupMenu::closeUp()
   if(act)
   {
     DEBUG_PRST_ROUTES(stderr, "PopupMenu::closeUp() this:%p menuAction:%p\n", this, act);
-    const int sz = act->associatedWidgets().size();
+    const int sz = act->associatedObjects().size();
     for(int i = 0; i < sz; ++i)
     {
       DEBUG_PRST_ROUTES(stderr, "   associated widget#:%d\n", i);
-      if(PopupMenu* pup = qobject_cast<PopupMenu*>(act->associatedWidgets().at(i)))
+      if(PopupMenu* pup = qobject_cast<PopupMenu*>(act->associatedObjects().at(i)))
       {
         DEBUG_PRST_ROUTES(stderr, "   associated popup:%p\n", pup);
         DEBUG_PRST_ROUTES(stderr, "   closing...\n");
@@ -425,7 +425,7 @@ void PopupMenu::rebuildMenu(PopupMenu* menu)
         // This menu is too wide. So make a new one...
         QString s;
         if(txt.isEmpty())
-          s = tr("<More...> ") + QString(menu_count);
+          s = tr("<More...> ") + QString::number(menu_count);
         else
         {
           // Let's do the elide based on number of characters rather than a pixel width,
