@@ -635,17 +635,42 @@ Undo::iterator Undo::deleteAndErase(Undo::iterator iuo)
 //    clearDelete
 //---------------------------------------------------------
 
+// Before deleting the track or part of an operation: Forget it if an earlier
+//  operation of the list has deleted it already. (Undo::insert() refuses
+//  doubles within one undo step; this also covers them across steps.)
+static void forgetDeletedTwice(UndoOp& op, bool undoList,
+                               std::set<const Track*>& tracks, std::set<const Part*>& parts)
+{
+  const UndoOp::UndoType trackType = undoList ? UndoOp::DeleteTrack : UndoOp::AddTrack;
+  const UndoOp::UndoType partType  = undoList ? UndoOp::DeletePart  : UndoOp::AddPart;
+  if(op.type == trackType && op.track && !tracks.insert(op.track).second)
+  {
+    fprintf(stderr, "MusE error: UndoList::clearDelete(): track %p deleted twice. Ignoring.\n", op.track);
+    op.track = nullptr;
+  }
+  else if(op.type == partType && op.part && !parts.insert(op.part).second)
+  {
+    fprintf(stderr, "MusE error: UndoList::clearDelete(): part %p deleted twice. Ignoring.\n", op.part);
+    op.part = nullptr;
+  }
+}
+
 void UndoList::clearDelete()
 {
   if(!empty())
   {
+    std::set<const Track*> deletedTracks;
+    std::set<const Part*> deletedParts;
     if (this->isUndo)
     {
       for(iUndo iu = begin(); iu != end(); ++iu)
       {
         Undo& u = *iu;
         for(iUndoOp i = u.begin(); i != u.end(); ++i)
+        {
+          forgetDeletedTwice(*i, true, deletedTracks, deletedParts);
           deleteUndoOp(*i, true, false);
+        }
         u.clear();
       }
     }
@@ -655,7 +680,10 @@ void UndoList::clearDelete()
       {
         Undo& u = *iu;
         for(riUndoOp i = u.rbegin(); i != u.rend(); ++i)
+        {
+          forgetDeletedTwice(*i, false, deletedTracks, deletedParts);
           deleteUndoOp(*i, false, true);
+        }
         u.clear();
       }
     }
@@ -1230,6 +1258,24 @@ void Undo::insert(Undo::iterator position, const UndoOp& op)
           }
         break;
         
+        case UndoOp::AddTrack:
+          if(uo.type == UndoOp::AddTrack && uo.track == n_op.track)
+          {
+            fprintf(stderr, "MusE error: Undo::insert(): Double AddTrack. Ignoring.\n");
+            return;
+          }
+        break;
+
+        case UndoOp::DeleteTrack:
+          // PendingOperationList::add() ignores the second one too. Kept, it
+          //  would delete the track twice when the undo list is cleared.
+          if(uo.type == UndoOp::DeleteTrack && uo.track == n_op.track)
+          {
+            fprintf(stderr, "MusE error: Undo::insert(): Double DeleteTrack. Ignoring.\n");
+            return;
+          }
+        break;
+
         case UndoOp::AddPart:
           if(uo.type == UndoOp::AddPart && uo.part == n_op.part)  
           {
