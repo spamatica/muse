@@ -1101,6 +1101,13 @@ bool initMidiAlsa()
                snd_strerror(error));
             return true;
             }
+
+      // Bigger event pools (in events, not bytes), so that bursts of events
+      //  (dense chords, fast controller sweeps) are not dropped by the kernel.
+      if(snd_seq_set_client_pool_input(alsaSeq, 1000) < 0)
+            fprintf(stderr, "Could not set the ALSA sequencer input pool size\n");
+      if(snd_seq_set_client_pool_output(alsaSeq, 1000) < 0)
+            fprintf(stderr, "Could not set the ALSA sequencer output pool size\n");
             
       const int inCap  = SND_SEQ_PORT_CAP_SUBS_READ;
       const int outCap = SND_SEQ_PORT_CAP_SUBS_WRITE;

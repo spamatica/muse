@@ -615,7 +615,9 @@ void populateMidiPorts()
     for(MusECore::iMidiDevice i = MusEGlobal::midiDevices.begin(); i != MusEGlobal::midiDevices.end(); ++i) 
     {
       dev = *i;
-      if(dev)
+      // Only the Jack midi devices here. With ALSA midi on too, the list
+      //  also holds ALSA devices, which are handled below.
+      if(dev && dev->deviceType() == MusECore::MidiDevice::JACK_MIDI)
       {
         ++jack_midis_found;
         MidiPort* mp = &MusEGlobal::midiPorts[port_num];

@@ -198,6 +198,10 @@ QString MidiJackDevice::open()
         }
       }  
     }  
+    else
+      // The port exists already (the device was opened before, for example on
+      //  another midi port). It was disabled at the top: enable it again.
+      _writeEnable = true;
   }
   else
   {
@@ -281,6 +285,9 @@ QString MidiJackDevice::open()
         }
       }
     }  
+    else
+      // The port exists already. It was disabled at the top: enable it again.
+      _readEnable = true;
   }
   else
   {
