@@ -55,6 +55,7 @@
 #include "conf.h"
 #include "keyevent.h"
 #include "gconfig.h"
+#include "al/al.h"
 #include "config.h"
 #include "missing_plugins.h"
 
@@ -658,10 +659,16 @@ void Song::read(Xml& xml, bool /*isTemplate*/)
                         else if (tag == "follow")
                               _follow  = FollowMode(xml.parseInt());
                         else if (tag == "midiDivision") {
-                              // TODO: Compare with current global setting and convert the
-                              //  song if required - similar to how the song vs. global
-                              //  sample rate ratio is handled. Ignore for now.
-                              xml.parseInt();
+                              // The ticks of the song are in its own division: Use it.
+                              //  (It is written before anything else in ticks but the
+                              //  positions and the length, which are kept as ticks.)
+                              //  MusE::read() then updates the rasterizer.
+                              const int div = xml.parseInt();
+                              if(div > 0)
+                              {
+                                MusEGlobal::config.division = div;
+                                AL::division = div;
+                              }
                             }
                         else if (tag == "sampleRate") {
                               // Ignore. Sample rate setting is handled by the
@@ -1275,7 +1282,17 @@ void MusE::read(MusECore::Xml& xml, bool doReadMidiPorts, bool isTemplate)
                               // Before reading the song, clear the list of missing plugins.
                               MusEGlobal::missingPlugins.clear();
 
+                              // Song files have their division. Older files
+                              //  and the templates may not: They get that of new songs.
+                              MusEGlobal::config.division = MusEGlobal::config.defaultDivision;
+                              AL::division = MusEGlobal::config.division;
+
                               MusEGlobal::song->read(xml, isTemplate);
+
+                              // The snap (raster) tables are made for the division.
+                              if(MusEGlobal::globalRasterizer &&
+                                 MusEGlobal::globalRasterizer->division() != MusEGlobal::config.division)
+                                MusEGlobal::globalRasterizer->setDivision(MusEGlobal::config.division);
 
                               // Now that the song file has been fully loaded, resolve any references in the file.
                               MusEGlobal::song->resolveSongfileReferences();

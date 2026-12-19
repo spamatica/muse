@@ -823,6 +823,8 @@ void GlobalSettingsConfig::apply()
       // If the division is to be changed, this will RE-NORMALIZE things like the tempo and signature lists,
       //  and RE-FILL the various editor rasterization (snap) table values.
       // The various editors will respond and deal with changing each of their local raster values.
+      // The setting is also the division of new songs.
+      MusEGlobal::config.defaultDivision = new_div;
       if(new_div != MusEGlobal::config.division)
         // True = Operation is non-undoable here.
         MusEGlobal::song->applyOperation(MusECore::UndoOp(MusECore::UndoOp::ModifyMidiDivision, new_div, 0, 0, true));

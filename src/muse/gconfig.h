@@ -301,7 +301,12 @@ struct GlobalConfigValues {
       int partGradientStrength;
 
       bool enableAlsaMidiDriver; // Whether to enable the ALSA midi driver
+      // The division (ticks per quarter note) of the current song. Loading a song
+      //  sets it from the song file.
       int division;
+      // The division of new songs, the one set in the Global Settings. This is
+      //  what the configuration file stores as "division".
+      int defaultDivision;
       int rtcTicks;
       int curMidiSyncInPort;     // The currently selected midi sync input port.
       bool midiSendInit;         // Send instrument initialization sequences

@@ -67,6 +67,7 @@
 #include "drumedit.h"
 #include "components/filedialog.h"
 #include "gconfig.h"
+#include "al/al.h"
 #include "globals.h"
 //#include "gui.h"
 #include "helper.h"
@@ -2603,7 +2604,12 @@ void MusE::finishFileClose(bool restartSequencer)
 
 void MusE::setUntitledProject()
       {
+      // Re-reading the configuration sets the division of new songs, but a
+      //  template that was just loaded keeps its own (its ticks are in it).
+      const int division = MusEGlobal::config.division;
       setConfigDefaults();
+      MusEGlobal::config.division = division;
+      AL::division = division;
       QString name(MusEGui::getUniqueUntitledName());
       MusEGlobal::museProject = MusEGlobal::museProjectInitPath;
       QDir::setCurrent(QDir::homePath());

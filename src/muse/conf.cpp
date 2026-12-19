@@ -1276,6 +1276,7 @@ void readConfiguration(Xml& xml, bool doReadMidiPortConfig, bool doReadGlobalCon
                         else if (tag == "division")
                         {
                               MusEGlobal::config.division = xml.parseInt();
+                              MusEGlobal::config.defaultDivision = MusEGlobal::config.division;
                               // Make sure the AL namespace variable mirrors our variable.
                               AL::division = MusEGlobal::config.division;
                         }
@@ -2047,7 +2048,8 @@ void MusE::writeGlobalConfiguration(int level, MusECore::Xml& xml) const
       xml.intTag(level, "pluginCacheTriggerRescan", MusEGlobal::config.pluginCacheTriggerRescan);
                         
       xml.intTag(level, "enableAlsaMidiDriver", MusEGlobal::config.enableAlsaMidiDriver);
-      xml.intTag(level, "division", MusEGlobal::config.division);
+      // The division of new songs, not that of the current song (the song file has that).
+      xml.intTag(level, "division", MusEGlobal::config.defaultDivision);
       xml.intTag(level, "rtcTicks", MusEGlobal::config.rtcTicks);
       xml.intTag(level, "curMidiSyncInPort", MusEGlobal::config.curMidiSyncInPort);
       xml.intTag(level, "midiSendInit", MusEGlobal::config.midiSendInit);
