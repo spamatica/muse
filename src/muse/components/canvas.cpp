@@ -109,6 +109,36 @@ Canvas::Canvas(QWidget* parent, int sx, int sy, const char* name)
       connect(MusEGlobal::song, SIGNAL(posChanged(int, unsigned, bool)), this, SLOT(setPos(int, unsigned, bool)));
       }
 
+//---------------------------------------------------------
+//   forgetMovingItems
+//    The song can change during a drag (while recording, for example), and
+//    the canvas then deletes its items and makes new ones. The moving list
+//    must not keep the old ones. Other drags (the eraser deletes an item on
+//    every mouse move, resizing restores curItem) go on.
+//---------------------------------------------------------
+
+void Canvas::forgetMovingItems()
+{
+  if(moving.empty())
+    return;
+  moving.clear();
+  switch(drag)
+  {
+    case DRAG_MOVE_START: case DRAG_MOVE:
+    case DRAG_COPY_START: case DRAG_COPY:
+    case DRAG_CLONE_START: case DRAG_CLONE:
+    case DRAGX_MOVE: case DRAGY_MOVE:
+    case DRAGX_COPY: case DRAGY_COPY:
+    case DRAGX_CLONE: case DRAGY_CLONE:
+      drag = DRAG_OFF;
+      showCursor();
+      setMouseGrab(false);
+      break;
+    default:
+      break;
+  }
+}
+
 Canvas::~Canvas()
 {
   // Just in case the ref count is not 0. This is our last chance to clear 
@@ -345,6 +375,12 @@ void Canvas::draw(QPainter& p, const QRect& mr, const QRegion& mrg)
       //  part canvas want to draw a two-pixel wide border which for an item at position x=0
       //  actually begins at x=-1 and needs to include that small adjustment during updates...
       ux_2lim += rmapxDev(1);
+
+      // The left limit, likewise. Items are sorted by their left edge, so the
+      //  loops below must still start at the beginning, but they can skip the
+      //  items that end before the damaged area. Two pixels of slack, as items
+      //  draw a border one pixel outside their bounding box.
+      const int ux_lolim = mapxDev(mx) - rmapxDev(2);
       
       std::vector<CItem*> list1;
       std::vector<CItem*> list2;
@@ -371,6 +407,11 @@ void Canvas::draw(QPainter& p, const QRect& mr, const QRegion& mrg)
             for(iCItem i = items.begin(); i != to; ++i)
             { 
               CItem* ci = i->second;
+              // Ends left of the damaged area: Nothing to draw. (Without this,
+              //  every paint drew every item from the start of the song.)
+              const QRect& ci_bb = ci->bbox();
+              if(ci_bb.x() + ci_bb.width() < ux_lolim)
+                continue;
               // NOTE Optimization: For each item call this once now, then use cached results later via cachedHasHiddenEvents().
               // Not required for now.
               //ci->part()->hasHiddenEvents();
@@ -413,8 +454,13 @@ void Canvas::draw(QPainter& p, const QRect& mr, const QRegion& mrg)
             
             // Draw items being moved, a special way in their original location.
             to = moving.lower_bound(ux_2lim);
-            for (iCItem i = moving.begin(); i != to; ++i) 
+            for (iCItem i = moving.begin(); i != to; ++i)
+            {
+                  const QRect& mv_bb = i->second->bbox();
+                  if(mv_bb.x() + mv_bb.width() < ux_lolim)
+                        continue;
                   drawItem(p, i->second, mr, mrg);
+            }
 
             // Draw special top item for new recordings etc.
             drawTopItem(p,mr, mrg);
@@ -711,6 +757,9 @@ void Canvas::startMoving(const QPoint& pos, int dir, DragType, bool rasterize)
                   }
             }
       moveItems(pos, dir, rasterize);
+      // The items now show as moving. (moveItems() may repaint only the
+      //  places of the items that have moved, see movingRect().)
+      redraw();
       }
 
 //---------------------------------------------------------
@@ -731,6 +780,17 @@ void Canvas::moveItems(const QPoint& pos, int dir, bool rasterize)
       QPoint cur_item_mp, mp, cur_item_old_mp, old_mp;
       CItem* item;
       int x, y, nx, ny;
+
+      // The screen area to repaint: old and new places of the moved items.
+      QRegion changed;
+      bool redrawAll = false;
+      auto addMoving = [&](const CItem* it, const QPoint& p) {
+        const QRect r = movingRect(it, p);
+        if(r.isEmpty())
+          redrawAll = true;
+        else
+          changed += map(r).adjusted(-1, -1, 1, 1);
+      };
 
       // Inform the classes that an item is about to be moved.
       //
@@ -793,6 +853,8 @@ void Canvas::moveItems(const QPoint& pos, int dir, bool rasterize)
         old_mp = curItem->mp();
         if (old_mp != mp) {
               //fprintf(stderr, "Canvas::moveItems: curItem y:%d setMp x:%d y:%d\n", y, mp.x(), mp.y());
+              addMoving(curItem, old_mp);
+              addMoving(curItem, mp);
               curItem->setMp(mp);
               itemMoved(curItem, old_mp);
               }
@@ -816,11 +878,16 @@ void Canvas::moveItems(const QPoint& pos, int dir, bool rasterize)
 
             old_mp = i->second->mp();
             if (old_mp != mp) {
+                  addMoving(i->second, old_mp);
+                  addMoving(i->second, mp);
                   i->second->setMp(mp);
                   itemMoved(i->second, old_mp);
                   }
             }
-      redraw();
+      if(redrawAll)
+        redraw();
+      else if(!changed.isEmpty())
+        redraw(changed);
       }
 
 //---------------------------------------------------------

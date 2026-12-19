@@ -180,6 +180,7 @@ void EventCanvas::updateItems()
   }
   curItem=nullptr;
 
+  forgetMovingItems();
   items.clearDelete();
   start_tick  = INT_MAX;
   end_tick    = 0;

@@ -600,6 +600,7 @@ QPoint PartCanvas::raster(const QPoint& p) const
 void PartCanvas::songIsClearing()
 {
   curItem=nullptr;
+  forgetMovingItems();
   items.clearDelete();
 }
 
@@ -613,6 +614,7 @@ void PartCanvas::updateItems()
       if (curItem) sn=static_cast<NPart*>(curItem)->serial();
       curItem=nullptr;
 
+      forgetMovingItems();
       items.clearDelete();
       for (MusECore::ciTrack t = tracks->begin(); t != tracks->end(); ++t) {
          if ((*t)->isVisible()) //ignore parts from hidden tracks

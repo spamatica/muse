@@ -82,6 +82,8 @@ class PianoCanvas : public EventCanvas {
       virtual void drawItem(QPainter&, const CItem*, const QRect&, const QRegion& = QRegion()) override;
       void drawTopItem(QPainter& p, const QRect& rect, const QRegion& = QRegion()) override;
       virtual void drawMoving(QPainter&, const CItem*, const QRect&, const QRegion& = QRegion()) override;
+      QRect movingRect(const CItem* item, const QPoint& mp) const override
+        { return QRect(mp.x(), mp.y(), item->width(), item->height()); }
       virtual MusECore::Undo moveCanvasItems(CItemMap&, int, int, DragType, bool rasterize = true) override;
       virtual bool moveItem(MusECore::Undo&, CItem*, const QPoint&, DragType, bool rasterize = true) override;
       virtual CItem* newItem(const QPoint&, int) override;

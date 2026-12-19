@@ -159,6 +159,9 @@ class Canvas : public View {
       // Resets all mouse operations if detecting missed mouseRelease event (which DOES happen).
       // Returns true if reset was actually done.
       virtual bool cancelMouseOps();
+      // To be called before the items are deleted (rebuilt): Forgets the
+      //  items being moved, and ends a move, copy or clone drag.
+      void forgetMovingItems();
       virtual void drawParts(QPainter&, bool /*do_cur_part*/, const QRect&, const QRegion& = QRegion()) { }
       virtual void drawCanvas(QPainter&, const QRect&, const QRegion& = QRegion()) = 0;
       virtual void drawTopItem(QPainter& p, const QRect& rect, const QRegion& = QRegion()) = 0;
@@ -235,6 +238,11 @@ class Canvas : public View {
       // The item's current moving point contains the position after moving,
       //  while oldMP contains the old position before it was moved.
       virtual void itemMoved(const CItem*, const QPoint& /*oldMP*/) {}
+      // The area (in virtual coordinates) that drawMoving() paints for the item
+      //  at the moving point mp. While dragging, moveItems() then repaints only
+      //  these areas, old and new, instead of the whole canvas on every mouse
+      //  move. An empty rectangle (the default) means: repaint everything.
+      virtual QRect movingRect(const CItem*, const QPoint& /*mp*/) const { return QRect(); }
 
       virtual void curPartChanged() { emit curPartHasChanged(curPart); }
 

@@ -218,6 +218,9 @@ class PartCanvas : public Canvas {
       virtual void leaveEvent(QEvent*e);
       virtual void drawItem(QPainter&, const CItem*, const QRect&, const QRegion& = QRegion());
       virtual void drawMoving(QPainter&, const CItem*, const QRect&, const QRegion& = QRegion());
+      // As drawMoving() draws it: as high as the track at mp.
+      QRect movingRect(const CItem* item, const QPoint& mp) const override
+        { return QRect(mp.x(), mp.y(), item->width(), y2height(mp.y())); }
       virtual bool itemSelectionsChanged(MusECore::Undo* operations = 0, bool deselectAll = false);
       virtual QPoint raster(const QPoint&) const;
       virtual int y2pitch(int y) const;

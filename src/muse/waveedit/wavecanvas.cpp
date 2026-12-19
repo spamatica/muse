@@ -191,6 +191,7 @@ void WaveCanvas::updateItems()
   }
   curItem=nullptr;
 
+  forgetMovingItems();
   items.clearDelete();
   startSample  = INT_MAX;
   endSample    = 0;
