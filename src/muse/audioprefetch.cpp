@@ -162,7 +162,8 @@ void AudioPrefetch::msgTick(bool isRecTick, bool isPlayTick)
               isRecTick, isPlayTick, isRunning(), seekCount.load());
       #endif
 
-      PrefetchMsg msg;
+      // Zeroed: it is written raw through a pipe, padding included.
+      PrefetchMsg msg{};
       msg.id  = PREFETCH_TICK;
       msg.pos = 0; // seems to be unused, was uninitialized.
       msg._isRecTick = isRecTick;
@@ -193,7 +194,8 @@ void AudioPrefetch::msgSeek(unsigned samplePos, bool force)
       fprintf(stderr, " ... seekCount incremented:%d\n", seekCount.load());
       #endif
       
-      PrefetchMsg msg;
+      // Zeroed: it is written raw through a pipe, padding included.
+      PrefetchMsg msg{};
       msg.id  = PREFETCH_SEEK;
       msg.pos = samplePos;
       while (sendMsg1(&msg, sizeof(msg))) {

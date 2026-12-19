@@ -413,7 +413,7 @@ void EffectRack::menuRequested(QListWidgetItem* it)
             if(ptype == MusEPlugin::PluginTypeLV2)
             {
                //show presets submenu for lv2 plugins
-               mSubPresets = new PopupMenu(tr("Presets"));
+               mSubPresets = new PopupMenu(tr("Presets"), menu);
                menu->addMenu(mSubPresets);
                MusECore::PluginI *plugI = pipe->at(idx);
                static_cast<MusECore::LV2PluginWrapper *>(plugI->plugin())->populatePresetsMenu(plugI, mSubPresets);

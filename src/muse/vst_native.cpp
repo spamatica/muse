@@ -1810,6 +1810,8 @@ void VstNativeSynthIF::deactivate3()
       {
         // Don't delete the editor directly here. Call close.
         _editor->close();
+        // This synth is destroyed before the deferred deletion of the editor.
+        _editor->detachOwner();
         _editor = nullptr;
         _guiVisible = false;
       }
@@ -3702,6 +3704,8 @@ void VstNativePluginWrapper::cleanup(LADSPA_Handle handle)
    if(state->editor)
    {
      state->editor->close();
+     // The state is deleted below, before the deferred deletion of the editor.
+     state->editor->detachOwner();
      state->editor = nullptr;
      state->guiVisible = false;
    }

@@ -176,6 +176,7 @@ void SigList::del(unsigned tick, bool do_normalize)
             }
       ne->second->sig = e->second->sig;
       ne->second->tick  = e->second->tick;
+      delete e->second;
       erase(e);
       if(do_normalize)
         normalize();
@@ -191,6 +192,7 @@ void SigList::del(iSigEvent e, bool do_normalize)
             }
       ne->second->sig = e->second->sig;
       ne->second->tick  = e->second->tick;
+      delete e->second;
       erase(e);
       if(do_normalize)
         normalize();
@@ -209,6 +211,7 @@ void SigList::normalize()
       for (iSigEvent e = begin(); e != end();) {
             if (sig.z == e->second->sig.z && sig.n == e->second->sig.n) {
                   e->second->tick = tick;
+                  delete ee->second;
                   erase(ee);
                   }
             sig  = e->second->sig;
@@ -512,8 +515,10 @@ void SigList::read(MusECore::Xml& xml)
                               SigEvent* t = new SigEvent();
                               unsigned tick = t->read(xml);
                               iSigEvent pos = find(tick);
-                              if (pos != end())
+                              if (pos != end()) {
+                                    delete pos->second;
                                     erase(pos);
+                                    }
                               insert(std::pair<const unsigned, SigEvent*> (tick, t));
                               }
                         else

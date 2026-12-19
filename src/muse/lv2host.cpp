@@ -3555,6 +3555,7 @@ LV2Synth::LV2Synth(const MusEPlugin::PluginScanInfoStruct& infoStruct, const Lil
 
     lilv_plugin_get_port_ranges_float(_handle, _pluginControlsMin, _pluginControlsMax, _pluginControlsDefault);
 
+    _portNames.resize(numPorts);
     for(uint32_t j = 0; j < numPorts; j++)
     {
         const LilvPort *_port = lilv_plugin_get_port_by_index(_handle, j);
@@ -3574,6 +3575,8 @@ LV2Synth::LV2Synth(const MusEPlugin::PluginScanInfoStruct& infoStruct, const Lil
 
         if(_nPsym != nullptr)
             _portSym = lilv_node_as_string(_nPsym);
+
+        _portNames[j] = QByteArray(_portName);
 
         const bool optional = lilv_port_has_property(_handle, _port, lv2CacheNodes.lv2_connectionOptional);
 
@@ -7407,7 +7410,9 @@ double LV2PluginWrapper::defaultValue(unsigned long port) const
 }
 const char *LV2PluginWrapper::portName(unsigned long i) const
 {
-    return lilv_node_as_string(lilv_port_get_name(_synth->_handle, lilv_plugin_get_port_by_index(_synth->_handle, i)));
+    if(i >= _synth->_portNames.size())
+      return "";
+    return _synth->_portNames[i].constData();
 }
 
 const CtrlVal::CtrlEnumValues* LV2PluginWrapper::ctrlEnumValues(unsigned long i) const

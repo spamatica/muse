@@ -994,7 +994,9 @@ void MidiInstrument::read(Xml& xml)
                                           }
                                     }
 
-                              _controller->add(mc);
+                              // add() refuses a number that is already in the list.
+                              if(!_controller->add(mc))
+                                    delete mc;
                               }
                         else if (tag == "Drummaps") {
                               readDrummaps(xml);

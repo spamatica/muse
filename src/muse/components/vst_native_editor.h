@@ -93,6 +93,11 @@ public:
 
     bool fixScaling() { return m_fixScaling; }
     void updateWindowTitle(const QString&);
+    // Forget the owner (synth or plugin state) without calling back into it.
+    // close() only schedules the deletion of this editor (WA_DeleteOnClose),
+    // so an owner that is destroyed right after close() must call this first,
+    // or the destructor calls editorDeleted() on freed memory.
+    void detachOwner() { _sif = nullptr; _pstate = nullptr; }
 
 #if defined(Q_WS_X11)
     // Local X11 event filter.

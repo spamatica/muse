@@ -277,6 +277,7 @@ void TempoList::del(iTEvent e, bool do_normalize)
             }
       ne->second->tempo = e->second->tempo;
       ne->second->tick  = e->second->tick;
+      delete e->second;
       erase(e);
       if(do_normalize)
         normalize();
@@ -584,8 +585,10 @@ void TempoList::read(Xml& xml)
                               TEvent* t = new TEvent();
                               unsigned tick = t->read(xml);
                               iTEvent pos = find(tick);
-                              if (pos != end())
+                              if (pos != end()) {
+                                    delete pos->second;
                                     erase(pos);
+                                    }
                               insert(std::pair<const int, TEvent*> (tick, t));
                               }
                         else if (tag == "globalTempo")

@@ -84,6 +84,7 @@
 #include <vector>
 #include <map>
 #include <QString>
+#include <QByteArray>
 #include <QMutex>
 #include <QSemaphore>
 #include <QThread>
@@ -415,6 +416,9 @@ private:
     float *_pluginControlsMin;
     float *_pluginControlsMax;
     std::map<QString, LilvNode *> _presets;
+    // Port names by port index, for LV2PluginWrapper::portName() (asking lilv
+    // there each time leaked the name node on every call).
+    std::vector<QByteArray> _portNames;
 
 public:
     LV2Synth (const MusEPlugin::PluginScanInfoStruct&, const LilvPlugin*);

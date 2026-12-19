@@ -49,6 +49,7 @@ namespace MusECore {
 
 Thread::~Thread()
       {
+      delete[] pfd;
       }
 
 //---------------------------------------------------------
@@ -221,7 +222,9 @@ void Thread::addPollFd(int fd, int action, void (*handler)(void*,void*), void* p
 
       if (npfd == maxpfd) {
             int n = (maxpfd == 0) ? 4 : maxpfd * 2;
-            //TODO: delete old pfd
+            // All entries are rewritten from plist below. (Only called on this
+            //  thread, and loop() does not use pfd after a handler returns.)
+            delete[] pfd;
             pfd   = new struct pollfd[n];
             maxpfd = n;
             }
