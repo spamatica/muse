@@ -271,6 +271,7 @@ class SynthI : public AudioTrack, public MidiDevice,
       friend class VstSynthIF;
       friend class VstNativeSynthIF;
       friend class Vst3SynthIF;
+      friend class ClapSynthIF;
       friend class MetronomeSynthIF;
 
       SynthI();

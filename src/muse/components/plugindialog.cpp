@@ -163,6 +163,9 @@ PluginDialog::PluginDialog(QWidget* parent)
       ui.pluginType->addItem("LV2", SEL_TYPE_LV2);
       ui.pluginType->addItem("VST", SEL_TYPE_VST);
       ui.pluginType->addItem("VST3", SEL_TYPE_VST3);
+#ifdef CLAP_SUPPORT
+      ui.pluginType->addItem("CLAP", SEL_TYPE_CLAP);
+#endif
 //      ui.pluginType->addItem("Wine VST", SEL_TYPE_WINE_VST);
 
       connect (ui.pluginType,SIGNAL(currentIndexChanged(int)), SLOT(filterType(int)));
@@ -497,6 +500,10 @@ void PluginDialog::fillPlugs()
 
               case MusEPlugin::PluginTypeLinuxVST:
                 plugInstanceType = SEL_TYPE_VST;
+              break;
+
+              case MusEPlugin::PluginTypeCLAP:
+                plugInstanceType = SEL_TYPE_CLAP;
               break;
 
               case MusEPlugin::PluginTypeMESS:

@@ -42,6 +42,11 @@ jobs:
         cd ${{runner.workspace}}/vst3sdk
         git submodule update --init --depth 1 base cmake pluginterfaces public.sdk
 
+    - name: Get CLAP headers
+      run: |
+        # Header only, MIT licensed, see src/README.clap.
+        git clone --depth 1 --branch 1.2.11 https://github.com/free-audio/clap ${{runner.workspace}}/clap
+
     - name: Create Build Environment
       run: cmake -E make_directory ${{runner.workspace}}/build
 
@@ -50,7 +55,8 @@ jobs:
       run: |
         REPO_PATH=$GITHUB_WORKSPACE/src     
         cmake $REPO_PATH -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX=/usr -DMODULES_BUILD_STATIC=ON \
-          -DENABLE_VST3=ON -DVST3_SDK_PATH=${{runner.workspace}}/vst3sdk
+          -DENABLE_VST3=ON -DVST3_SDK_PATH=${{runner.workspace}}/vst3sdk \
+          -DCLAP_INCLUDE_DIR=${{runner.workspace}}/clap/include
         
     - name: Build
       working-directory: ${{runner.workspace}}/build
@@ -64,6 +70,8 @@ jobs:
         
         # The VST3 SDK is compiled in statically, ship its license
         install -D -m 644 ${{runner.workspace}}/vst3sdk/LICENSE.txt appdir/usr/share/doc/muse/LICENSE.vst3sdk.txt
+        # and that of the CLAP headers
+        install -D -m 644 ${{runner.workspace}}/clap/LICENSE appdir/usr/share/doc/muse/LICENSE.clap.txt
 
         find appdir \( -name "moc_*" -or -name "*.o" -or -name "qrc_*" -or -name "Makefile*" -or -name "*.a" \) -exec rm {} \;
         wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage

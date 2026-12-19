@@ -79,6 +79,8 @@ enum PluginType {
   // Built-in metronome is not actually a loadable plugin, but is a synth.
   PluginTypeMETRONOME = 0x80,
   PluginTypeVST3      = 0x100,
+  // The cache files keep the type as a number, so a type keeps its value once it is used.
+  PluginTypeCLAP      = 0x200,
   PluginTypeUnknown   = 0x8000 };
 
 // Can be Or'd together, along with PluginType.
@@ -87,7 +89,8 @@ enum PluginTypes {
                    PluginTypeVST      | PluginTypeDSSIVST |
                    PluginTypeLinuxVST | PluginTypeLV2 |
                    PluginTypeMESS     | PluginTypeUnknown |
-                   PluginTypeMETRONOME | PluginTypeVST3 };
+                   PluginTypeMETRONOME | PluginTypeVST3 |
+                   PluginTypeCLAP };
 typedef int PluginTypes_t;
 
 // Can be Or'd together.

@@ -40,6 +40,11 @@ file (GLOB plugin_cache_reader_source_files
 file (GLOB plugin_cache_writer_source_files
       plugin_cache_writer.cpp
       )
+if (CLAP_SUPPORT)
+      list (APPEND plugin_cache_writer_source_files
+            plugin_cache_writer_clap.cpp
+            )
+endif (CLAP_SUPPORT)
 
 ##
 ## Define target

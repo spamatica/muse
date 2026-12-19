@@ -1991,6 +1991,66 @@ void scanVst3Plugins(PluginScanList* /*list*/, bool /*scanPorts*/, bool /*debugS
 }
 #endif // VST3_SUPPORT
 
+#ifdef CLAP_SUPPORT
+//---------------------------------------------------------
+//   collectClapFiles
+//   The *.clap files in a directory and its sub directories.
+//   This might be called recursively!
+//---------------------------------------------------------
+
+static void collectClapFiles(const QString& dirname, QStringList& files, int recurseLevel = 0)
+{
+  const int max_levels = 10;
+  if(recurseLevel >= max_levels)
+  {
+    std::fprintf(stderr, "collectClapFiles: Ignoring too-deep directory level (max:%d) at:%s\n",
+                 max_levels, dirname.toLocal8Bit().constData());
+    return;
+  }
+
+  const QDir dir(dirname);
+  if(!dir.exists())
+    return;
+
+  const QFileInfoList fi_list = dir.entryInfoList(
+    QDir::Files | QDir::AllDirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+  for(const QFileInfo& fi : fi_list)
+  {
+    if(fi.isDir())
+      // RECURSIVE!
+      collectClapFiles(fi.filePath(), files, recurseLevel + 1);
+    else if(fi.suffix().compare(QString("clap"), Qt::CaseInsensitive) == 0)
+      files.append(fi.filePath());
+  }
+}
+
+static QStringList findClapFiles()
+{
+  QStringList files;
+  const QStringList sl = pluginGetClapDirectories();
+  for(const QString& d : sl)
+    collectClapFiles(d, files);
+  files.removeDuplicates();
+  return files;
+}
+
+//---------------------------------------------------------
+//   scanClapPlugins
+//   Scanned in the 'sandbox' program, like the other plugin types.
+//---------------------------------------------------------
+
+void scanClapPlugins(PluginScanList* list, bool scanPorts, bool debugStdErr)
+{
+  const QStringList files = findClapFiles();
+  for(const QString& f : files)
+    pluginScan(f, MusEPlugin::PluginTypeCLAP, list, scanPorts, debugStdErr);
+}
+#else
+void scanClapPlugins(PluginScanList* /*list*/, bool /*scanPorts*/, bool /*debugStdErr*/)
+{
+}
+#endif // CLAP_SUPPORT
+
 #ifdef LV2_USE_PLUGIN_CACHE
 #ifdef LV2_SUPPORT
 
@@ -2816,6 +2876,10 @@ void scanAllPlugins(
     // Now do VST3 plugins...
     scanVst3Plugins(list, scanPorts, debugStdErr);
 
+  if(types & (MusEPlugin::PluginTypeCLAP))
+    // Now do CLAP plugins...
+    scanClapPlugins(list, scanPorts, debugStdErr);
+
 // SPECIAL for LV2: No need for a cache file. Do not create one here. Read directly into the list later.
 //   if(types & (MusEPlugin::PluginTypeLV2))
 //     // Now do LV2 plugins...
@@ -2955,6 +3019,23 @@ static void findVst3PluginFiles(filepath_set& /*fplist*/, bool /*debugStdErr*/)
 {
 }
 #endif // VST3_SUPPORT
+
+//---------------------------------------------------------
+//   findClapPluginFiles
+//---------------------------------------------------------
+
+#ifdef CLAP_SUPPORT
+static void findClapPluginFiles(filepath_set& fplist, bool /*debugStdErr*/)
+{
+  const QStringList files = findClapFiles();
+  for(const QString& f : files)
+    fplist.insert(filepath_set_pair(f, QFileInfo(f).lastModified().toMSecsSinceEpoch()));
+}
+#else // Not CLAP_SUPPORT
+static void findClapPluginFiles(filepath_set& /*fplist*/, bool /*debugStdErr*/)
+{
+}
+#endif // CLAP_SUPPORT
 
 // SPECIAL for LV2: No need for a cache file.
 // Do not find and compare LV2 library files here.
@@ -3115,6 +3196,12 @@ static void findPluginFiles(const QString& museGlobalLib,
     findVst3PluginFiles(fplist, debugStdErr);
   }
 
+  if(types & (MusEPlugin::PluginTypeCLAP))
+  {
+    // Now do CLAP plugins...
+    findClapPluginFiles(fplist, debugStdErr);
+  }
+
   // SPECIAL for LV2: No need for a cache file.
   // Do not find and compare LV2 library files here.
   // This caused problems with identically named plugins
@@ -3245,6 +3332,10 @@ bool createPluginCacheFiles(
   if(types & MusEPlugin::PluginTypeVST3)
     createPluginCacheFile(path, MusEPlugin::PluginTypeVST3, list, writePorts,
       museGlobalLib, MusEPlugin::PluginTypeVST3, debugStdErr);
+
+  if(types & MusEPlugin::PluginTypeCLAP)
+    createPluginCacheFile(path, MusEPlugin::PluginTypeCLAP, list, writePorts,
+      museGlobalLib, MusEPlugin::PluginTypeCLAP, debugStdErr);
 
   // SPECIAL for LV2: No need for a cache file. Do not create one here. Read directly into the list later.
   //if(types & MusEPlugin::PluginTypeLV2)

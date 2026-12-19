@@ -86,6 +86,9 @@
 #include "remote/pyapi.h"
 #endif
 #include "song.h"
+#ifdef CLAP_SUPPORT
+#include "clap_host_lib.h"
+#endif
 #include "components/routepopup.h"
 #include "components/savenewrevisiondialog.h"
 #include "components/songinfo.h"
@@ -410,6 +413,10 @@ bool MusE::seqStart()
       else
         fprintf(stderr, "seqStart(): audio is NULL\n");
 
+#ifdef CLAP_SUPPORT
+      MusECore::clapResumeProcessingAfterEngineStart();
+#endif
+
       if(MusEGlobal::midiSeq)
         MusEGlobal::midiSeq->start(0); // Prio unused, set in start.
 
@@ -422,6 +429,10 @@ bool MusE::seqStart()
 
 void MusE::seqStop()
       {
+#ifdef CLAP_SUPPORT
+      // While the audio thread still runs. See clapStopProcessingBeforeEngineStop().
+      MusECore::clapStopProcessingBeforeEngineStop();
+#endif
       // label sequencer as disabled before it actually happened to minimize race condition
       MusEGlobal::midiSeqRunning = false;
 
@@ -2855,6 +2866,13 @@ void MusE::closeEvent(QCloseEvent* event)
         }
     }
 
+
+#ifdef CLAP_SUPPORT
+    // Before seqStop(), while the audio thread still runs: stop_processing() must run
+    //  in it (u-he plugins check that), deactivate() in this thread, before the plugins
+    //  are destroyed.
+    MusECore::clapDeactivateAllBeforeAudioShutdown();
+#endif
 
     seqStop();
 

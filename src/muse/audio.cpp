@@ -63,6 +63,11 @@
 #include "operations.h"
 #include "stemcapture.h"
 
+#include "config.h"
+#ifdef CLAP_SUPPORT
+#include "clap_host_lib.h"
+#endif
+
 #ifdef _WIN32
 #define pipe(fds) _pipe(fds, 4096, _O_BINARY)
 #endif
@@ -123,7 +128,8 @@ const char* seqMsgList[] = {
       "AUDIO_SET_SEND_METRONOME", 
       "MS_PROCESS", "MS_STOP", "MS_SET_RTC", "MS_UPDATE_POLL_FD",
       "SEQM_IDLE", "SEQM_SEEK",
-      "AUDIO_WAIT"
+      "AUDIO_WAIT",
+      "AUDIO_CLAP_STOP_PROCESSING"
       };
 
 const char* audioStates[] = {
@@ -710,8 +716,22 @@ void Audio::shutdown()
 //    of size "frames"
 //---------------------------------------------------------
 
+namespace {
+// Nesting depth of AudioThreadScope in this thread.
+thread_local int audioThreadScopeDepth = 0;
+}
+
+AudioThreadScope::AudioThreadScope()  { ++audioThreadScopeDepth; }
+AudioThreadScope::~AudioThreadScope() { --audioThreadScopeDepth; }
+
+bool Audio::isAudioThread()
+{
+  return audioThreadScopeDepth > 0;
+}
+
 void Audio::process(unsigned frames)
       {
+      const AudioThreadScope audioThreadScope;
       _curCycleFrames = frames;
       if (!MusEGlobal::checkAudioDevice()) return;
       if (msg) {
@@ -1630,6 +1650,14 @@ void Audio::processMsg(AudioMsg* msg)
 
             case AUDIO_WAIT:
                   // Do nothing.
+                  break;
+
+            case AUDIO_CLAP_STOP_PROCESSING:
+#ifdef CLAP_SUPPORT
+                  // At the start of the cycle: nothing is processed at the same time.
+                  ClapInstanceCore::stopProcessingOnAudioThread(
+                    static_cast<ClapInstanceCore*>(const_cast<void*>(msg->p1)));
+#endif
                   break;
 
             default:

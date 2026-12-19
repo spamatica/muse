@@ -42,6 +42,7 @@
 #cmakedefine VST_SUPPORT
 #cmakedefine VST_NATIVE_SUPPORT
 #cmakedefine VST3_SUPPORT
+#cmakedefine CLAP_SUPPORT
 #cmakedefine VST_VESTIGE_SUPPORT
 #cmakedefine USE_SSE
 #cmakedefine RUBBERBAND_SUPPORT

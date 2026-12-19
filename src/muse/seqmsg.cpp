@@ -836,6 +836,18 @@ void Audio::msgAudioWait()
       }
 
 //---------------------------------------------------------
+//   msgClapStopProcessing
+//---------------------------------------------------------
+
+void Audio::msgClapStopProcessing(void* instance)
+      {
+      AudioMsg msg;
+      msg.id     = AUDIO_CLAP_STOP_PROCESSING;
+      msg.p1     = instance;
+      sendMsg(&msg);
+      }
+
+//---------------------------------------------------------
 //   msgSetMidiDevice
 //    to avoid timeouts in the RT-thread, setMidiDevice
 //    is done in GUI context after setting the audio and midi threads

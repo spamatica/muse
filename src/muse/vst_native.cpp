@@ -444,6 +444,7 @@ void initVST_Native()
       case MusEPlugin::PluginTypeDSSI:
       case MusEPlugin::PluginTypeVST:
       case MusEPlugin::PluginTypeVST3:
+      case MusEPlugin::PluginTypeCLAP:
       case MusEPlugin::PluginTypeLV2:
       case MusEPlugin::PluginTypeMESS:
       case MusEPlugin::PluginTypeMETRONOME:

@@ -79,6 +79,10 @@
 #include "plugin.h"
 #include "audioprofile.h"
 #include "vst3.h"
+#ifdef CLAP_SUPPORT
+#include "clap_host_synth.h"
+#include "clap_host_effect.h"
+#endif
 #include "wavepreview.h"
 #include "plugin_cache_writer.h"
 #include "pluglist.h"
@@ -395,6 +399,10 @@ CommandLineParseResult parseCommandLine(
   QCommandLineOption option_3("3", QCoreApplication::translate("main", "Don't load VST3 plugins"));
   parser.addOption(option_3);
 #endif
+#ifdef CLAP_SUPPORT
+  QCommandLineOption option_K("K", QCoreApplication::translate("main", "Don't load CLAP plugins"));
+  parser.addOption(option_K);
+#endif
 #ifdef HAVE_LASH
   QCommandLineOption option_L("L", QCoreApplication::translate("main", "Don't use LASH"));
   parser.addOption(option_L);
@@ -579,6 +587,11 @@ CommandLineParseResult parseCommandLine(
 #ifdef VST3_SUPPORT
   if(parser.isSet(option_3))
     MusEGlobal::loadVST3 = false;
+#endif
+
+#ifdef CLAP_SUPPORT
+  if(parser.isSet(option_K))
+    MusEGlobal::loadCLAP = false;
 #endif
 
 #ifdef DSSI_SUPPORT
@@ -1311,6 +1324,10 @@ int main(int argc, char* argv[])
         if(MusEGlobal::loadVST3)
           types |= MusEPlugin::PluginTypeVST3;
 #endif
+#ifdef CLAP_SUPPORT
+        if(MusEGlobal::loadCLAP)
+          types |= MusEPlugin::PluginTypeCLAP;
+#endif
         if(MusEGlobal::loadDSSI)
           types |= (MusEPlugin::PluginTypeDSSI |
                     MusEPlugin::PluginTypeDSSIVST);
@@ -1638,6 +1655,14 @@ int main(int argc, char* argv[])
 #ifdef VST3_SUPPORT
         if (MusEGlobal::loadVST3)
               MusECore::initVST3();
+#endif
+
+#ifdef CLAP_SUPPORT
+        if (MusEGlobal::loadCLAP)
+        {
+              MusECore::initCLAP();          // Instruments (synth tracks).
+              MusECore::initCLAPEffects();   // Effects (effect racks).
+        }
 #endif
 
         qDebug() << "->" << qPrintable(QTime::currentTime().toString("hh:mm:ss.zzz"))

@@ -1,0 +1,120 @@
+CLAP support for MusE
+=====================
+
+CLAP (https://cleveraudio.org, https://github.com/free-audio/clap) plugins work as effects in
+the effect racks and as instruments on synth tracks, with their state saved in the song file.
+The host can also show the plugins' own GUIs.
+
+The host code was written by emrum for the fork https://github.com/emrum/muse and brought over
+from there; muse/plugin_host_clap/docu_clap_dev/ has emrum's development notes. What was
+changed on the way is listed under "CHANGES FROM THE EMRUM FORK" below.
+
+
+GETTING THE CLAP HEADERS AND BUILDING
+-------------------------------------
+
+  CLAP needs only the headers of the CLAP repository (header only, MIT licensed). They are
+  not part of this repository. Check out a released version next to the VST3 SDK:
+
+    git clone --branch 1.2.11 https://github.com/free-audio/clap ~/dev/clap
+
+  and give its include directory to cmake, in a build folder:
+
+    cmake -DCMAKE_BUILD_TYPE=release -DMODULES_BUILD_STATIC=ON \
+          -DCLAP_INCLUDE_DIR=$HOME/dev/clap/include ..
+    make -j$(nproc)
+
+  ENABLE_CLAP is on by default. If clap/clap.h is found neither in CLAP_INCLUDE_DIR nor in the
+  system's include directories, cmake says "CLAP support disabled: ..." and builds MusE
+  without CLAP. The summary at the end of cmake shows "CLAP support".
+
+  The AppImage workflows in .github/workflows clone the headers the same way and ship the
+  CLAP license as LICENSE.clap.txt.
+
+
+USING IT
+--------
+
+  Plugins are looked for in the colon separated CLAP_PATH environment variable, or else in
+  ~/.clap, /usr/local/lib/clap and /usr/lib/clap (subfolders too). Debian and Ubuntu have
+  several CLAP plugin packages (dpf-plugins-clap, dragonfly-reverb-clap, lsp-plugins-clap).
+  Unlike for LADSPA, LV2 and so on there is no list of CLAP folders in Global Settings yet.
+
+  CLAP plugins show up in the plugin and synth dialogs with the type "CLAP". The -K command
+  line option starts MusE without loading CLAP plugins. The MCP server's list_plugins and
+  list_synths call them "clap".
+
+
+IMPLEMENTATION NOTES
+--------------------
+
+Files
+  muse/plugin_host_clap/clap_host_lib.h, clap_host_lib_core.cpp: ClapInstanceCore, one loaded
+    plugin instance: the host callbacks, activation, processing, parameters, state.
+  clap_host_lib_gui.cpp: the plugin GUI.
+  clap_host_synth.*: ClapSynth (a Synth) and ClapSynthIF for synth tracks.
+  clap_host_effect.*: ClapPluginWrapper, the effect rack plugin (like the VST3 and native VST
+    wrappers, it shows the plugin to PluginI as a LADSPA-like descriptor).
+  libs/plugin/plugin_cache_writer_clap.cpp: scanning, in the muse5_plugin_scan sandbox.
+
+Plugin type and cache
+  The type is MusEPlugin::PluginTypeCLAP = 0x200 (VST3 is 0x100). The scan caches store the
+  type as a number, and MusE 4 and 5 share the cache folder, so a type must keep its number.
+  The cache file is clap_plugins.scan. A plugin is known by its CLAP id (the "uri"); one file
+  can hold several plugins.
+
+Threads
+  CLAP says which calls belong to which thread, and some plugins (u-he's for example) abort
+  when that is not kept:
+  - clap_host_thread_check::is_audio_thread() is true on every thread that runs plugins: the
+    audio thread (Audio::process()), the parallel audio workers (audioparallel.cpp) and the
+    freewheel threads of the drivers. This is MusECore::AudioThreadScope, a thread_local
+    counter set around that work; Audio::isAudioThread() reads it.
+  - start_processing()/stop_processing() run on the audio thread. To stop an instance the
+    main thread sends AUDIO_CLAP_STOP_PROCESSING (Audio::msgClapStopProcessing(), with the
+    instance, or nullptr for all) and waits for it, as for any audio message; without a
+    running engine it is done directly.
+  - activate()/deactivate() and destroying an instance run on the main thread, after
+    processing has stopped. Before the engine stops (MusE::seqStop(), so also on loading or
+    closing a song) every instance stops processing (clapStopProcessingBeforeEngineStop()),
+    and starts again after the engine starts (clapResumeProcessingAfterEngineStart()).
+    Song::clear() and closing MusE deactivate all instances first
+    (clapDeactivateAllBeforeAudioShutdown()).
+
+State
+  The plugin's state (clap.state) is saved as one base64 <customData> element of the plugin
+  or synth, written before the control values. When it is there, PluginI::configure() does
+  not load the saved control values; the wrapper copies the parameter values of the restored
+  plugin into MusE's controls instead (as for VST3).
+  State is saved and loaded with the "C" numeric locale on that thread (uselocale()). MusE
+  leaves the C locale as the user's (see the comment in main.cpp), and plugins that write a
+  '.' but read with strtod()/atof() (DPF plugins such as Dragonfly) otherwise lose the
+  fractions of their parameters in a locale with a decimal comma.
+
+
+CHANGES FROM THE EMRUM FORK
+---------------------------
+
+  - Type number 0x200 instead of 0x100, which is VST3's here.
+  - The scanner always writes the port and control counts (they are always written and read
+    for all types here); the per-port lists are not forced on for all plugin types.
+  - Stopping processing for one instance (deactivate, remove) stops only that instance;
+    in the fork it stopped all CLAP instances and they did not start again.
+  - Processing is stopped before the engine stops for a song load or close, so instances are
+    never destroyed while the audio thread could run them.
+  - The audio message has no timeout: a timed out message would leave Audio::msg pointing to
+    the caller's message and pair the next caller with the old reply.
+  - is_audio_thread() is also true on the parallel audio worker threads.
+  - Effect state is saved and restored (only synth state was), the restored parameter values
+    are shown in MusE's controls, and state is read and written in the "C" numeric locale.
+  - Builds against the Qt6 version of MusE here, with ENABLE_CLAP and CLAP_INCLUDE_DIR.
+
+
+KNOWN ISSUES
+------------
+
+  - Debian's DPF CLAP builds of 3BandEQ, 3BandSplitter and PingPongPan report the id of MVerb
+    (studio.kx.distrho.MVerb), so only one of them is listed; the others are dropped as
+    duplicates. That is a packaging bug of those plugins.
+  - The host prints a lot to stderr (state sizes, GUI steps).
+  - No CLAP folder list in Global Settings (CLAP_PATH only).

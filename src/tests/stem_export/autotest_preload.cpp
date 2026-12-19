@@ -39,6 +39,9 @@
 
 static int state = 0;
 static int ticks = 0;
+// The tick the main window was first seen at. The timer also runs during the
+// plugin scan before it (which can take a minute with a fresh cache).
+static int mainWindowTick = -1;
 
 static void log(const QString& s)
 {
@@ -98,7 +101,11 @@ static void step()
       }
       // Let the song load and the audio run for a moment.
       QMainWindow* mw = mainWindow();
-      if(!mw || ticks < 30)
+      if(!mw)
+        return;
+      if(mainWindowTick < 0)
+        mainWindowTick = ticks;
+      if(ticks - mainWindowTick < 30)
         return;
       for(QAction* a : mw->findChildren<QAction*>())
       {

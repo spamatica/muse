@@ -339,7 +339,11 @@ void* workerMain(void*)
     //  and change the graph while we are still looking at it.
     inside.fetch_add(1);
     if(running.load())
+    {
+      // Plugins processed here are in the audio thread as far as they can ask.
+      const MusECore::AudioThreadScope audioThreadScope;
       work(false);
+    }
     inside.fetch_sub(1);
   }
   return nullptr;

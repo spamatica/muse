@@ -55,6 +55,7 @@ const std::map<int, const char*> PluginTypeStringMap
  {PluginTypeMESS, QT_TRANSLATE_NOOP("MusEPlugin", "MESS")},
  {PluginTypeMETRONOME, QT_TRANSLATE_NOOP("MusEPlugin", "Metronome")},
  {PluginTypeVST3, QT_TRANSLATE_NOOP("MusEPlugin", "VST3")},
+ {PluginTypeCLAP, QT_TRANSLATE_NOOP("MusEPlugin", "CLAP")},
  {PluginTypeUnknown, QT_TRANSLATE_NOOP("MusEPlugin", "Unknown")}};
 
 const char* pluginTypeToString(const MusEPlugin::PluginType type)

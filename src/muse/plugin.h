@@ -750,6 +750,9 @@ class PluginI : public PluginIBase {
 #ifdef VST3_SUPPORT
     friend class Vst3PluginWrapper;
 #endif
+#ifdef CLAP_SUPPORT
+    friend class ClapPluginWrapper;
+#endif
       Plugin* _plugin;
       int instances;
       AudioTrack* _track;

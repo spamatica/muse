@@ -358,7 +358,11 @@ static SynthI* createSynthInstance(
             si = new SynthI();
             QString n;
             n.setNum(s->references());
-            QString instance_name = s->label() + "-" + n;
+            // The label of a CLAP plugin is its id, a reverse-DNS string like
+            //  "org.surge-synth-team.surge-xt". Use its name for the instance instead.
+            const QString base = (s->pluginType() == MusEPlugin::PluginTypeCLAP && !s->name().isEmpty()) ?
+                                 s->name() : s->label();
+            QString instance_name = base + "-" + n;
             //Andrew Deryabin: check si->_sif for NULL as synth instance may not be created.
                if (si->initInstance(s, instance_name)) {
                   delete si;
@@ -1159,6 +1163,7 @@ void initMidiSynth()
       case MusEPlugin::PluginTypeDSSIVST:
       case MusEPlugin::PluginTypeVST:
       case MusEPlugin::PluginTypeVST3:
+      case MusEPlugin::PluginTypeCLAP:
       case MusEPlugin::PluginTypeLV2:
       case MusEPlugin::PluginTypeLinuxVST:
       case MusEPlugin::PluginTypeMETRONOME:

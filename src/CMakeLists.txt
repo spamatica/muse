@@ -259,6 +259,7 @@ option ( ENABLE_DSSI         "Enable Disposable Soft Synth Interface (dssi) (OSC
 option ( ENABLE_VST_NATIVE   "Enable Native VST support (see ENABLE_VST_VESTIGE and VST_HEADER_PATH)" ON)
 option ( ENABLE_VST_VESTIGE  "Set VST header type is Vestige"                                         ON)
 option ( ENABLE_VST3         "Enable VST3 plugin scanning (needs the VST3 SDK, see VST3_SDK_PATH and README.vst3)" OFF)
+option ( ENABLE_CLAP         "Enable CLAP plugins and synths support (needs the CLAP headers, see CLAP_INCLUDE_DIR and README.clap)" ON)
 option ( ENABLE_LV2          "Enable LV2 plugins and synths support" ON)
 option ( ENABLE_LV2_GTK2     "Enable LV2 user interface GTK2 support" ON)
 
@@ -623,6 +624,30 @@ if (ENABLE_VST3)
 else (ENABLE_VST3)
       message("VST3 support disabled")
 endif (ENABLE_VST3)
+
+##
+## CLAP support
+## The CLAP headers (MIT licensed, header only) come from a distribution package or a checkout of
+##  https://github.com/free-audio/clap given with CLAP_INCLUDE_DIR (its 'include' directory).
+##
+
+set (CLAP_SUPPORT FALSE)
+set (CLAP_INCLUDE_DIR "" CACHE PATH "The include directory of the CLAP headers (holding clap/clap.h), if not in the system's")
+if (ENABLE_CLAP)
+      UNSET (CLAP_HEADER_CHECK CACHE)
+      find_path (CLAP_HEADER_CHECK clap/clap.h HINTS ${CLAP_INCLUDE_DIR})
+      if (CLAP_HEADER_CHECK)
+            include_directories (${CLAP_HEADER_CHECK})
+            message("CLAP support enabled (headers in ${CLAP_HEADER_CHECK})")
+            set (CLAP_SUPPORT TRUE)
+      else (CLAP_HEADER_CHECK)
+            message("CLAP support disabled: clap/clap.h not found. Set CLAP_INCLUDE_DIR to the include"
+                    " directory of a checkout of https://github.com/free-audio/clap (see README.clap)")
+      endif (CLAP_HEADER_CHECK)
+      UNSET (CLAP_HEADER_CHECK CACHE)
+else (ENABLE_CLAP)
+      message("CLAP support disabled")
+endif (ENABLE_CLAP)
 
 if (ENABLE_VST_VESTIGE)
   SET (VST_VESTIGE_SUPPORT TRUE)
@@ -1058,6 +1083,7 @@ endif(LV2_SUPPORT)
 #summary_add("VST support" VST_SUPPORT)
 summary_add("Native VST support" VST_NATIVE_SUPPORT)
 summary_add("VST3 support" VST3_SUPPORT)
+summary_add("CLAP support" CLAP_SUPPORT)
 summary_add("Fluidsynth support" HAVE_FLUIDSYNTH)
 summary_add("RubberBand support" RUBBERBAND_SUPPORT)
 #~ summary_add("Zita Resampler support" ZITA_RESAMPLER_SUPPORT)

@@ -600,6 +600,26 @@ QStringList pluginGetVst3Directories()
 }
 
 //---------------------------------------------------------
+//   pluginGetClapDirectories CLAP bundles (*.clap)
+//   The standard locations from the CLAP specification,
+//    or the colon separated CLAP_PATH environment variable.
+//---------------------------------------------------------
+
+QStringList pluginGetClapDirectories()
+{
+  const QString clapPath = qEnvironmentVariable("CLAP_PATH");
+  if(!clapPath.isEmpty())
+    return clapPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+
+  QStringList sl;
+  const QString homePath = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+  if(!homePath.isEmpty())
+    sl << homePath + QString("/.clap");
+  sl << QString("/usr/local/lib/clap") << QString("/usr/lib/clap");
+  return sl;
+}
+
+//---------------------------------------------------------
 //   pluginVst3BundleTime
 //   The time stamp to use for a VST3 bundle, in milliseconds since epoch.
 //   The time stamp of a bundle directory does not change when the
@@ -715,6 +735,10 @@ QStringList pluginGetDirectories(const QString& museGlobalLib, MusEPlugin::Plugi
       return pluginGetVst3Directories();
     break;
 
+    case MusEPlugin::PluginTypeCLAP:
+      return pluginGetClapDirectories();
+    break;
+
     case MusEPlugin::PluginTypeMETRONOME:
     case MusEPlugin::PluginTypeUnknown:
     case MusEPlugin::PluginTypeNone:
@@ -762,6 +786,10 @@ const char* pluginCacheFilename(MusEPlugin::PluginType type)
 
     case MusEPlugin::PluginTypeVST3:
       return "vst3_plugins.scan";
+    break;
+
+    case MusEPlugin::PluginTypeCLAP:
+      return "clap_plugins.scan";
     break;
     
     case MusEPlugin::PluginTypeUnknown:
@@ -824,6 +852,9 @@ MusEPlugin::PluginTypes_t pluginCacheFilesExist(
 
   if(types & MusEPlugin::PluginTypeVST3)
     res |= pluginCacheFileExists(path, MusEPlugin::PluginTypeVST3);
+
+  if(types & MusEPlugin::PluginTypeCLAP)
+    res |= pluginCacheFileExists(path, MusEPlugin::PluginTypeCLAP);
 
   if(types & MusEPlugin::PluginTypeUnknown)
     res |= pluginCacheFileExists(path, MusEPlugin::PluginTypeUnknown);
@@ -931,6 +962,12 @@ bool readPluginCacheFiles(
   if(types & MusEPlugin::PluginTypeVST3)
   {
     if(!readPluginCacheFile(path, list, readPorts, readEnums, MusEPlugin::PluginTypeVST3))
+      res = false;
+  }
+
+  if(types & MusEPlugin::PluginTypeCLAP)
+  {
+    if(!readPluginCacheFile(path, list, readPorts, readEnums, MusEPlugin::PluginTypeCLAP))
       res = false;
   }
 

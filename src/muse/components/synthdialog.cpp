@@ -67,6 +67,9 @@ SynthDialog::SynthDialog(QWidget* parent)
     ui.pluginType->addItem("LV2", SEL_TYPE_LV2);
     ui.pluginType->addItem("VST", SEL_TYPE_VST);
     ui.pluginType->addItem("VST3", SEL_TYPE_VST3);
+#ifdef CLAP_SUPPORT
+    ui.pluginType->addItem("CLAP", SEL_TYPE_CLAP);
+#endif
 
     connect (ui.pluginType,SIGNAL(currentIndexChanged(int)), SLOT(filterType(int)));
 
@@ -429,6 +432,11 @@ void SynthDialog::fillSynths()
 
           case MusEPlugin::PluginTypeVST3:
             if(selType != SEL_TYPE_VST3 && selType != SEL_TYPE_ALL)
+                continue;
+          break;
+
+          case MusEPlugin::PluginTypeCLAP:
+            if(selType != SEL_TYPE_CLAP && selType != SEL_TYPE_ALL)
                 continue;
           break;
 

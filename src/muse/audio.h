@@ -78,7 +78,8 @@ enum {
       AUDIO_SET_SEND_METRONOME,
       MS_PROCESS, MS_STOP, MS_SET_RTC, MS_UPDATE_POLL_FD,
       SEQM_IDLE, SEQM_SEEK,
-      AUDIO_WAIT  // Do nothing. Just wait for an audio cycle to pass.
+      AUDIO_WAIT,  // Do nothing. Just wait for an audio cycle to pass.
+      AUDIO_CLAP_STOP_PROCESSING  // Stop the processing of a CLAP plugin instance (p1), or of all (p1 null).
       };
 
 extern const char* seqMsgList[];  // for debug
@@ -306,6 +307,11 @@ class Audio {
       void msgResetMidiDevices();
       void msgIdle(bool);
       void msgAudioWait();
+      // Calls stop_processing() of a CLAP plugin instance (a ClapInstanceCore), or of
+      //  all of them if instance is null, in the audio thread. Only while running.
+      void msgClapStopProcessing(void* instance);
+      // Whether the current thread processes audio, see AudioThreadScope.
+      static bool isAudioThread();
       // Starts a bounce (offline) pass. If startPos is given, it starts there instead of at the left marker.
       void msgBounce(const Pos* startPos = nullptr);
       // For freezing a track: The frame at which the bounce pass ends, instead of at the right marker.
@@ -385,6 +391,25 @@ class Audio {
       void resetXruns() { m_Xruns = 0; }
       void incXruns() { m_Xruns++; }
 
+      };
+
+//---------------------------------------------------------
+//   AudioThreadScope
+//   Marks the current thread as processing audio while the object
+//    lives: Audio::process() (the driver's thread, or the thread that
+//    drives a freewheel) and the parallel processing threads
+//    (audioparallel.h) while they process. Audio::isAudioThread() says
+//    whether the current thread is in such a scope. Plugin APIs that
+//    ask (the CLAP thread-check extension) need every thread that
+//    processes a plugin to count, not only one of them.
+//---------------------------------------------------------
+
+class AudioThreadScope {
+   public:
+      AudioThreadScope();
+      ~AudioThreadScope();
+      AudioThreadScope(const AudioThreadScope&) = delete;
+      AudioThreadScope& operator=(const AudioThreadScope&) = delete;
       };
 
 extern int processAudio(unsigned long, void*);

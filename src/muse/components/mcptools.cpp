@@ -751,6 +751,7 @@ const char* pluginTypeName(MusEPlugin::PluginType t)
     case MusEPlugin::PluginTypeLV2:      return "lv2";
     case MusEPlugin::PluginTypeMESS:     return "mess";
     case MusEPlugin::PluginTypeVST3:     return "vst3";
+    case MusEPlugin::PluginTypeCLAP:     return "clap";
     default:                             return "other";
   }
 }
@@ -1631,7 +1632,7 @@ void registerMcpTools(McpServer& server)
                                 "Give a filter text to search the name, label and maker, there can be hundreds.");
     QJsonObject props;
     props["filter"] = prop("string", QObject::tr("Case insensitive text that must be in the name, label or maker."));
-    props["type"] = prop("string", QObject::tr("Only this type: ladspa, dssi, lv2, vst, vst3, linux_vst."));
+    props["type"] = prop("string", QObject::tr("Only this type: ladspa, dssi, lv2, vst, vst3, clap, linux_vst."));
     props["limit"] = prop("integer", QObject::tr("The most plugins to return, 1 to 500. 100 if left out."));
     t.inputSchema = schema(props);
     t.handler = [](const QJsonObject& args, McpDone done) {

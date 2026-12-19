@@ -71,6 +71,10 @@
 
 #include "vst3.h"
 
+#ifdef CLAP_SUPPORT
+#include "clap_host_effect.h"
+#endif
+
 #include "audio.h"
 #include "al/dsp.h"
 
@@ -1034,6 +1038,7 @@ void PluginConfiguration::writeProperties(int level, Xml& xml, bool isCopy, bool
     case MusEPlugin::PluginTypeDSSI:
     case MusEPlugin::PluginTypeVST:
     case MusEPlugin::PluginTypeVST3:
+    case MusEPlugin::PluginTypeCLAP:
     case MusEPlugin::PluginTypeDSSIVST:
     case MusEPlugin::PluginTypeLinuxVST:
     case MusEPlugin::PluginTypeLV2:
@@ -1631,6 +1636,7 @@ int Plugin::release()
     case MusEPlugin::PluginTypeLinuxVST:
     case MusEPlugin::PluginTypeVST:
     case MusEPlugin::PluginTypeVST3:
+    case MusEPlugin::PluginTypeCLAP:
     case MusEPlugin::PluginTypeMESS:
     case MusEPlugin::PluginTypeMETRONOME:
     case MusEPlugin::PluginTypeNone:
@@ -1899,6 +1905,7 @@ void initPlugins()
       
       case MusEPlugin::PluginTypeVST:
       case MusEPlugin::PluginTypeVST3:
+      case MusEPlugin::PluginTypeCLAP:
       case MusEPlugin::PluginTypeLV2:
       case MusEPlugin::PluginTypeLinuxVST:
       case MusEPlugin::PluginTypeMESS:
@@ -2410,6 +2417,10 @@ bool Pipeline::hasNativeGui(int idx) const
     if(p->pluginType() == MusEPlugin::PluginTypeVST3)
       return ((Vst3PluginWrapper *)p->plugin())->hasNativeGui();
 #endif
+#ifdef CLAP_SUPPORT
+    if(p->pluginType() == MusEPlugin::PluginTypeCLAP)
+      return ((ClapPluginWrapper *)p->plugin())->hasNativeGui();
+#endif
 
 
       return !p->dssi_ui_filename().isEmpty();
@@ -2433,7 +2444,7 @@ void Pipeline::showGui(int idx, bool flag)
 //   showNativeGui
 //---------------------------------------------------------
 
-#if defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT)
+#if defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT) || defined(VST3_SUPPORT) || defined(CLAP_SUPPORT)
 void Pipeline::showNativeGui(int idx, bool flag)
       {
          PluginI* p = (*this)[idx];
@@ -2464,16 +2475,23 @@ void Pipeline::showNativeGui(int idx, bool flag)
               return;
            }
 #endif
+#ifdef CLAP_SUPPORT
+           if(p->plugin() && p->pluginType() == MusEPlugin::PluginTypeCLAP)
+           {
+              ((ClapPluginWrapper *)p->plugin())->showNativeGui(p, flag);
+              return;
+           }
+#endif
       #ifdef OSC_SUPPORT
             p->oscIF().oscShowGui(flag);
       #endif
          }
       }
-#else // defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT)
+#else // defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT) || defined(VST3_SUPPORT) || defined(CLAP_SUPPORT)
 void Pipeline::showNativeGui(int /*idx*/, bool /*flag*/)
       {
       }
-#endif // defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT)
+#endif // defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(OSC_SUPPORT) || defined(VST3_SUPPORT) || defined(CLAP_SUPPORT)
 
 //---------------------------------------------------------
 //   deleteGui
@@ -2506,6 +2524,12 @@ void Pipeline::deleteGui(int idx)
          if(p->plugin() && p->pluginType() == MusEPlugin::PluginTypeVST3)
          {
             ((Vst3PluginWrapper *)p->plugin())->showNativeGui(p, false);
+         }
+#endif
+#ifdef CLAP_SUPPORT
+         if(p->plugin() && p->pluginType() == MusEPlugin::PluginTypeCLAP)
+         {
+            ((ClapPluginWrapper *)p->plugin())->showNativeGui(p, false);
          }
 #endif
   }
@@ -3378,7 +3402,7 @@ LADSPA_PortRangeHint PluginI::rangeOut(unsigned long i) const
 
 
 bool PluginI::setCustomData(const std::vector<QString>&
-#if defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT)
+#if defined(LV2_SUPPORT) || defined(VST_NATIVE_SUPPORT) || defined(VST3_SUPPORT) || defined(CLAP_SUPPORT)
   customParams
 #endif
 )
@@ -3420,6 +3444,17 @@ bool PluginI::setCustomData(const std::vector<QString>&
       for(int i = 0; i < instances; ++i)
       {
          if(vst3Plug->setCustomData(handle [i], customParams))
+           hasCustomData = true;
+      }
+   }
+#endif
+#ifdef CLAP_SUPPORT
+   if(pluginType() == MusEPlugin::PluginTypeCLAP)
+   {
+      ClapPluginWrapper *clapPlug = static_cast<ClapPluginWrapper *>(_plugin);
+      for(int i = 0; i < instances; ++i)
+      {
+         if(clapPlug->setCustomData(handle [i], customParams))
            hasCustomData = true;
       }
    }
@@ -4181,6 +4216,17 @@ PluginConfiguration PluginI::getConfiguration() const
     }
   }
 #endif
+#ifdef CLAP_SUPPORT
+  if(pluginType() == MusEPlugin::PluginTypeCLAP)
+  {
+    //for multi-instance plugins write only first instance's state
+    if(instances > 0)
+    {
+        ClapPluginWrapper *clapPlug = static_cast<ClapPluginWrapper *>(_plugin);
+        conf._accumulatedCustomParams.push_back(clapPlug->getCustomConfiguration(handle[0]));
+    }
+  }
+#endif
 
   //==============================
   // Plugin controls or parameters
@@ -4264,6 +4310,7 @@ void PluginI::configure(const PluginConfiguration& config, ConfigureOptions_t op
       case MusEPlugin::PluginTypeLADSPA:
       case MusEPlugin::PluginTypeVST:
       case MusEPlugin::PluginTypeVST3:
+      case MusEPlugin::PluginTypeCLAP:
       case MusEPlugin::PluginTypeDSSI:
       case MusEPlugin::PluginTypeDSSIVST:
       case MusEPlugin::PluginTypeLinuxVST:
@@ -4566,6 +4613,16 @@ PluginIBase::showNativeGui();
     return;
   }
 #endif
+#ifdef CLAP_SUPPORT
+  if(pluginType() == MusEPlugin::PluginTypeCLAP)
+  {
+    if(((ClapPluginWrapper *)plugin())->nativeGuiVisible(this))
+       ((ClapPluginWrapper *)plugin())->showNativeGui(this, false);
+    else
+       ((ClapPluginWrapper *)plugin())->showNativeGui(this, true);
+    return;
+  }
+#endif
   #ifdef OSC_SUPPORT
   if (_plugin)
   {
@@ -4604,6 +4661,13 @@ void PluginI::showNativeGui(bool flag)
     return;
   }
 #endif
+#ifdef CLAP_SUPPORT
+  if(pluginType() == MusEPlugin::PluginTypeCLAP)
+  {
+    ((ClapPluginWrapper *)plugin())->showNativeGui(this, flag);
+    return;
+  }
+#endif
   #ifdef OSC_SUPPORT
   if(_plugin)
   {
@@ -4629,6 +4693,10 @@ bool PluginI::nativeGuiVisible() const
 #ifdef VST3_SUPPORT
     if(pluginType() == MusEPlugin::PluginTypeVST3)
       return ((Vst3PluginWrapper *)plugin())->nativeGuiVisible(this);
+#endif
+#ifdef CLAP_SUPPORT
+    if(pluginType() == MusEPlugin::PluginTypeCLAP)
+      return ((ClapPluginWrapper *)plugin())->nativeGuiVisible(this);
 #endif
   #ifdef OSC_SUPPORT
   return _oscif.oscGuiVisible();

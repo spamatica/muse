@@ -52,6 +52,7 @@ QStringList pluginGetMessDirectories(const QString& museGlobalLib);
 QStringList pluginGetDssiDirectories();
 QStringList pluginGetLinuxVstDirectories();
 QStringList pluginGetLv2Directories();
+QStringList pluginGetClapDirectories();
 QStringList pluginGetVstDirectories();
 QStringList pluginGetVst3Directories();
 // Time stamp (ms since epoch) of a VST3 bundle, based on the library inside it. 0 if it does not exist.

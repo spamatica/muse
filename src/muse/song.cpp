@@ -44,6 +44,9 @@
 #include <algorithm>
 #include <set>
 #include "song.h"
+#ifdef CLAP_SUPPORT
+#include "clap_host_lib.h"
+#endif
 //#include "key.h"
 #include "globals.h"
 #include "drummap.h"
@@ -4789,6 +4792,13 @@ void Song::clear(bool signal, bool clear_all)
           MusEGlobal::midiPorts[i].setMidiDevice(0);
       }
       
+#ifdef CLAP_SUPPORT
+      // The CLAP instances must be stopped (in the audio thread) and deactivated before they
+      //  are destroyed, some plugins (u-he) abort otherwise. Usually MusE::seqStop() stopped
+      //  them already. Must come before _synthIs.clearDelete(), which deletes them.
+      clapDeactivateAllBeforeAudioShutdown();
+#endif
+
       _synthIs.clearDelete();
 
       // p3.3.45 Make sure to delete Jack midi devices, and remove all ALSA midi device routes...

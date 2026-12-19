@@ -301,7 +301,42 @@ static bool loadPluginLib(MusEPlugin::PluginTypes_t types,
       }
     }
 #endif // VST_NATIVE_SUPPORT
-      
+
+#ifdef CLAP_SUPPORT
+    if(!found)
+    {
+      if(types & MusEPlugin::PluginTypeCLAP)
+      {
+        const clap_plugin_entry_t* entry =
+          reinterpret_cast<const clap_plugin_entry_t*>(qlib.resolve("clap_entry"));
+        if(entry)
+        {
+          DEBUG_PLUGIN_SCAN(stderr, "loadPluginLib: Is a CLAP library\n");
+
+          MusECore::Xml xml(&outfile);
+          xml.header();
+          int level = 0;
+          level = xml.putFileVersion(level);
+
+          const bool success = MusEPlugin::writeClapInfo(filename, entry, do_ports, level, xml);
+
+          xml.tag(1, "/muse");
+
+          if (success) {
+            found = true;
+          } else {
+            std::fprintf(stderr, "muse_plugin_scan: writeClapInfo(%s) failed\n", filename);
+            outfile.seek(0);
+          }
+        }
+        else
+        {
+          DEBUG_PLUGIN_SCAN(stderr, "loadPluginLib: Not a CLAP library: clap_entry not found...\n");
+        }
+      }
+    }
+#endif // CLAP_SUPPORT
+
   }
   
   if(!found)

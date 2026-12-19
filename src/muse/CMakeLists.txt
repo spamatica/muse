@@ -90,6 +90,15 @@ if (VST3_SUPPORT)
             )
 endif (VST3_SUPPORT)
 
+if (CLAP_SUPPORT)
+      set ( clap_source_files
+            plugin_host_clap/clap_host_lib_core.cpp
+            plugin_host_clap/clap_host_lib_gui.cpp
+            plugin_host_clap/clap_host_synth.cpp
+            plugin_host_clap/clap_host_effect.cpp
+            )
+endif (CLAP_SUPPORT)
+
 ##
 ## Resource files
 ##
@@ -209,6 +218,7 @@ add_library ( core ${MODULES_BUILD}
       ${core_source_files}
       ${vst3_moc_headers}
       ${vst3_source_files}
+      ${clap_source_files}
       )
 add_executable ( muse
       ${main_source_files}
@@ -243,6 +253,7 @@ include_directories (
       waveedit
       widgets
       lv2Support
+      plugin_host_clap
       )
 
 # Make sure to include the uic generated headers paths.
