@@ -2638,7 +2638,8 @@ void PartCanvas::keyPress(QKeyEvent* event)
             if (key == shortcuts[SHRT_SEL_ABOVE_ADD].key)
                   add = true;
             //To get an idea of which track is above us:
-            int stepsize = rmapxDev(1);
+            // At least one tick: zoomed in further than one tick per pixel this is zero.
+            int stepsize = qMax(1, rmapxDev(1));
             MusECore::Track* track = curItem->part()->track();
             track = y2Track(track->y() - 1);
 
@@ -2688,7 +2689,8 @@ void PartCanvas::keyPress(QKeyEvent* event)
                   add = true;
 
             //To get an idea of which track is below us:
-            int stepsize = rmapxDev(1);
+            // At least one tick: zoomed in further than one tick per pixel this is zero.
+            int stepsize = qMax(1, rmapxDev(1));
             MusECore::Track* track = curItem->part()->track();//bottom->part()->track();
             track = y2Track(track->y() + track->height() + 1 );
             int middle = curItem->x() + curItem->part()->lenTick()/2;
@@ -3897,6 +3899,18 @@ void PartCanvas::drawWaveSndFile(QPainter &p, MusECore::SndFileR &f, int sampleP
   postick += drawoffset;
   pos = MusEGlobal::tempomap.tick2frame(postick) - rootFrame - startFrame;
 
+  // Zoomed in further than one tick per pixel (tickstep is zero then), a pixel is a
+  //  fraction of a tick: take the frames of each pixel from its fraction of the tick.
+  const bool subTick = xmag > 1;
+  auto pixelFrame = [this](int x) -> int {
+    const int cx = x + xpos + xorg;
+    const int tick = cx / xmag;
+    const int rem = cx % xmag;
+    return MusEGlobal::tempomap.tick2frame(tick) +
+           (int)(((long long)MusEGlobal::tempomap.deltaTick2frame(tick, tick + 1) * rem) / xmag);
+  };
+  const int eventFrame = rootFrame + startFrame;
+
   QPen pen;
   pen.setCosmetic(true);
   
@@ -3946,7 +3960,14 @@ void PartCanvas::drawWaveSndFile(QPainter &p, MusECore::SndFileR &f, int sampleP
             int cc = rectHeight % 2 ? 0 : 1;
             for (int i = sx; i < ex; ++i) {
                   MusECore::SampleV sa[channels];
-                  xScale = MusEGlobal::tempomap.deltaTick2frame(postick, postick + tickstep);
+                  if(subTick)
+                  {
+                    const int pf = pixelFrame(i);
+                    pos = pf - eventFrame;
+                    xScale = pixelFrame(i + 1) - pf;
+                  }
+                  else
+                    xScale = MusEGlobal::tempomap.deltaTick2frame(postick, postick + tickstep);
                   if((samplePos + f.convertPosition(pos)) > smps)
                     break;
                   // Seek the file only once, not with every read!
@@ -3998,7 +4019,14 @@ void PartCanvas::drawWaveSndFile(QPainter &p, MusECore::SndFileR &f, int sampleP
             for (int i = sx; i < ex; ++i) {
                   int y  = startY + hm;
                   MusECore::SampleV sa[channels];
-                  xScale = MusEGlobal::tempomap.deltaTick2frame(postick, postick + tickstep);
+                  if(subTick)
+                  {
+                    const int pf = pixelFrame(i);
+                    pos = pf - eventFrame;
+                    xScale = pixelFrame(i + 1) - pf;
+                  }
+                  else
+                    xScale = MusEGlobal::tempomap.deltaTick2frame(postick, postick + tickstep);
                   if((samplePos + f.convertPosition(pos)) > smps)
                     break;
                   // Seek the file only once, not with every read!

@@ -44,7 +44,10 @@ namespace MusEGui {
 //---------------------------------------------------------
 void ScrollScale::stepScale ( bool up )
 {
-    setMag(scale2mag(up ? scaleVal + 1 : scaleVal - 1));
+    if ( _logarithmic )
+        setMag(stepMag(mag(), up));
+    else
+        setMag(scale2mag(up ? scaleVal + 1 : scaleVal - 1));
 }
 
 //---------------------------------------------------------
@@ -211,6 +214,8 @@ ScrollScale::ScrollScale ( int s1, int s2, int cs, int max_, Qt::Orientation o,
     down        = nullptr;
 	logbase     = bas;
 	invers      = inv;
+	_logarithmic = false;
+	_logSteps    = 48;
 	scaleVal    = 0;
 
 	scaleVal = cs;
@@ -395,12 +400,18 @@ int ScrollScale::mag2scale(int mag) const
 
 	double diff = max-min;
 	double fkt  = double ( mag ) /double(mag_max);
-	double v = ( pow ( logbase, fkt )-1 ) / ( logbase-1 );
 	double scale;
-	if ( invers )
-		scale = max - v * diff;
+	if ( _logarithmic )
+		// Equal slider distances are equal zoom factors. 'mag' is already flipped if invers.
+		scale = min * pow ( max / min, fkt );
 	else
-		scale = min + v * diff;
+	{
+		double v = ( pow ( logbase, fkt )-1 ) / ( logbase-1 );
+		if ( invers )
+			scale = max - v * diff;
+		else
+			scale = min + v * diff;
+	}
 
 #if 0
 	if ( scaleMax > scaleMin )
@@ -454,6 +465,26 @@ int ScrollScale::scale2mag(int scale) const
 	double diff = max-min;
 
 	const int mag_max = convertQuickZoomLevelToMag(zoomLevels-1);
+
+	if ( _logarithmic )
+	{
+		if ( scale == 0 || scale == -1 )
+			scale = 1;
+		// The scale may be outside the range, for example right after setScaleRange().
+		double fkt = qBound ( 0.0, log ( double ( scale < 0 ? 1.0 / -scale : scale ) / min ) / log ( max / min ), 1.0 );
+		if ( invers )
+			fkt = 1.0 - fkt;
+		int m = qBound ( 0, int ( ceil ( fkt * mag_max ) ), mag_max );
+		// mag2scale() rounds the scale, so a slider value next to the computed
+		//  one may be the one that gives exactly this scale back.
+		for ( int d : { 0, -1, 1, -2, 2 } )
+		{
+			const int c = m + d;
+			if ( c >= 0 && c <= mag_max && mag2scale ( c ) == scale )
+				return c;
+		}
+		return m;
+	}
 
 	// Do a log in the given logbase (see Change of Base Formula).
 	// Choice of 'log()' base (10, 2 natural etc.) is not supposed to matter.
@@ -619,6 +650,49 @@ int ScrollScale::convertQuickZoomLevelToMag(int zoomlevel)
 	return vals[zoomlevel];
 }
 
+//---------------------------------------------------------
+//   setLogarithmic
+//---------------------------------------------------------
+
+void ScrollScale::setLogarithmic(bool on, int steps)
+{
+	_logarithmic = on;
+	_logSteps = qMax ( 2, steps );
+	syncSliderToScale();
+}
+
+//---------------------------------------------------------
+//   syncSliderToScale
+//    put the slider where the current scale is, after the mapping changed
+//---------------------------------------------------------
+
+void ScrollScale::syncSliderToScale()
+{
+	scale->blockSignals ( true );
+	scale->setValue ( scale2mag ( scaleVal ) );
+	scale->blockSignals ( false );
+}
+
+//---------------------------------------------------------
+//   stepMag
+//---------------------------------------------------------
+
+int ScrollScale::stepMag(int mag, bool zoom_in) const
+{
+	const int mag_max = convertQuickZoomLevelToMag(zoomLevels-1);
+	const int n = _logSteps - 1;
+	const int cur = mag2scale ( mag );
+	// Zooming in is towards the larger slider values, unless inverted.
+	const bool up = zoom_in != invers;
+	for ( int i = up ? 0 : n; up ? i <= n : i >= 0; i += up ? 1 : -1 )
+	{
+		const int m = ( i * mag_max + n / 2 ) / n;
+		if ( ( up ? m > mag : m < mag ) && mag2scale ( m ) != cur )
+			return m;
+	}
+	return up ? mag_max : 0;
+}
+
 int ScrollScale::scaleMinimum() const { return scaleMin; }
 int ScrollScale::scaleMaximum() const { return scaleMax; }
 
@@ -671,6 +745,8 @@ void ScrollScale::setScaleRange(int min, int max)
     if ( !noScale )
       setRange ( minVal, maxVal );
   }
+  if(_logarithmic)
+    syncSliderToScale();
   repaint();
 }
 

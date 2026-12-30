@@ -55,7 +55,13 @@ class ScrollScale : public QWidget {
       QLabel* pageNo;
       bool invers;
       double logbase;
+      // Logarithmic mode: equal slider distances are equal zoom factors, and
+      //  zoom steps are spread evenly over the slider. See setLogarithmic().
+      bool _logarithmic;
+      int _logSteps;
       QToolButton *scaleUp, *scaleDown;
+
+      void syncSliderToScale();
 
       virtual void resizeEvent(QResizeEvent*);
 
@@ -104,6 +110,14 @@ class ScrollScale : public QWidget {
       int offset2pos(int off) const;
       int mag2scale(int mag) const;
       int scale2mag(int scale) const;
+      // Logarithmic mode, for a range of very different zoom factors (the
+      //  arranger). The quick zoom levels below are not used then: stepMag()
+      //  gives the next of 'steps' zoom steps instead.
+      void setLogarithmic(bool on, int steps = 48);
+      bool logarithmic() const { return _logarithmic; }
+      // The slider value of the next zoom step in or out from 'mag' that
+      //  gives another scale. In logarithmic mode only.
+      int stepMag(int mag, bool zoom_in) const;
       static int getQuickZoomLevel(int mag);
       static int convertQuickZoomLevelToMag(int zoomlvl);
       const static int zoomLevels = 38;

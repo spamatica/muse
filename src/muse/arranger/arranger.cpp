@@ -251,7 +251,9 @@ Arranger::Arranger(ArrangerView* parent, const char* name)
       _canvasXOrigin = DefaultCanvasXOrigin;
       // 500 only reached ~17 min on screen at 120 bpm; allow multi-hour recordings.
       _minXMag = -8000;
-      _maxXMag = -5;
+      // Up to 8 pixels per tick. The zoom slider is logarithmic (see below), or
+      //  such a range would leave too few steps at either end.
+      _maxXMag = 8;
       QList<Rasterizer::Column> rast_cols;
       rast_cols <<
         Rasterizer::TripletColumn <<
@@ -458,6 +460,7 @@ Arranger::Arranger(ArrangerView* parent, const char* name)
         this,
         _canvasXOrigin);
 
+      hscroll->setLogarithmic(true);
       hscroll->setFocusPolicy(Qt::NoFocus);
       hscroll->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
       
@@ -1499,19 +1502,7 @@ void Arranger::keyPressEvent(QKeyEvent* event)
 
 void Arranger::horizontalZoom(bool zoom_in, const QPoint& glob_pos)
 {
-  int mag = hscroll->mag();
-  int zoomlvl = ScrollScale::getQuickZoomLevel(mag);
-  if(zoom_in)
-  {
-    if (zoomlvl < MusEGui::ScrollScale::zoomLevels-1)
-        zoomlvl++;
-  }
-  else
-  {
-    if (zoomlvl > 1)
-        zoomlvl--;
-  }
-  int newmag = ScrollScale::convertQuickZoomLevelToMag(zoomlvl);
+  const int newmag = hscroll->stepMag(hscroll->mag(), zoom_in);
 
   QPoint cp = canvas->mapFromGlobal(glob_pos);
   QPoint sp = editor->mapFromGlobal(glob_pos);

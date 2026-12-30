@@ -1,3 +1,8 @@
+28.12.2026
+    - Arranger: zoom in much further, up to 8 pixels per tick (was 5 ticks per
+       pixel). The zoom slider and zoom steps are now logarithmic, so the steps
+       stay even over the whole range. A zoom level saved in an older song opens
+       at a different zoom. (rj)
 30.11.2026
     - Linux VST: Limit plugin parameter scanning as it may take a lot of CPU with 
        many parameters. Especially with wine bridged plugins. There are new 
